@@ -220,7 +220,52 @@ main.scroll { padding: 56px 72px 80px; }
   transition: opacity .3s;
 }
 .p-heading { flex: 1; min-width: 0; }
-.p-title { font-size: 46px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-title-row { display: flex; align-items: center; gap: 28px; min-width: 0; }
+.p-title { flex: 0 1 auto; min-width: 0; font-size: 46px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-title-row.has-ai .p-title { max-width: 40%; }
+
+/* Curfs AI (ai.js): una riga accanto al titolo. --ai = colore scelto da Gemini, --ai-bg = lo stesso trasparente. */
+.p-ai {
+  position: relative; flex: 0 1 auto; min-width: 0; height: 58px; display: none; align-items: center; gap: 14px;
+  padding: 0 24px 0 18px; border-radius: 29px; white-space: nowrap; overflow: hidden;
+  font-size: 30px; font-weight: 600; color: #fff;
+}
+.p-ai.on { display: flex; }
+.p-ai::before { /* sfondo dello stile "highlight" (e bordo leggero mentre pensa) */
+  content: ''; position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity .5s;
+}
+.p-ai.highlight::before { background: var(--ai-bg); border: 2px solid var(--ai); opacity: 1; }
+.p-ai.loading::before { background: rgba(255,255,255,.08); border: 2px solid rgba(179,136,255,.45); opacity: 1; }
+.p-ai > * { position: relative; }
+.p-ai-spark { width: 34px; height: 34px; flex: none; }
+.p-ai-spark svg { width: 100%; height: 100%; fill: var(--ai, var(--accent-2)); }
+.p-ai.loading .p-ai-spark { animation: ai-spark 1.6s ease-in-out infinite; }
+.p-ai-body { display: flex; align-items: center; gap: 12px; min-width: 0; overflow: hidden; }
+.p-ai-emo { width: 36px; height: 36px; flex: none; }
+.p-ai-emo.txt { width: auto; font-size: 32px; line-height: 36px; }
+.p-ai-text { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-bottom: 4px; }
+.p-ai.color .p-ai-text { color: var(--ai); }
+.p-ai.underline .p-ai-text::after {
+  content: ''; position: absolute; left: 0; right: 8px; bottom: 0; height: 4px; border-radius: 2px;
+  background: var(--ai); transform-origin: 0 50%;
+}
+.p-ai-wait { color: var(--muted); font-weight: 500; }
+.p-ai-dots { display: flex; gap: 7px; }
+.p-ai-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent-2); animation: ai-dot 1.2s ease-in-out infinite; }
+.p-ai-dots i:nth-child(2) { animation-delay: .2s; }
+.p-ai-dots i:nth-child(3) { animation-delay: .4s; }
+/* Frase appena arrivata: le parole entrano una alla volta, poi la sottolineatura si allunga. */
+.p-ai.fresh .p-ai-spark { animation: ai-pop .6s ease-out both; }
+.p-ai.fresh .p-ai-emo { animation: ai-pop .6s .08s ease-out both; }
+.p-ai.fresh .w { display: inline-block; animation: ai-word .45s ease-out both; }
+.p-ai.fresh.underline .p-ai-text::after { animation: ai-line .6s ease-out both; animation-delay: var(--line-delay, .6s); }
+.p-ai.fresh.highlight::before { animation: ai-fade .5s ease-out both; }
+@keyframes ai-spark { 0%, 100% { transform: scale(.8) rotate(0deg); opacity: .6; } 50% { transform: scale(1.1) rotate(45deg); opacity: 1; } }
+@keyframes ai-dot { 0%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-8px); opacity: 1; } }
+@keyframes ai-word { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes ai-pop { 0% { opacity: 0; transform: scale(.4) rotate(-30deg); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: none; } }
+@keyframes ai-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ai-fade { from { opacity: 0; } to { opacity: 1; } }
 .p-sub { font-size: 30px; color: #ddd; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-clock { font-size: 34px; font-weight: 600; color: #eee; font-variant-numeric: tabular-nums; }
 

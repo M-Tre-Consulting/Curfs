@@ -74,6 +74,19 @@ iPhone e Mac mandano al server l'analisi degli episodi scaricati (`.curfs/intro-
 se il file ha la stessa dimensione di quello sul server): il server la usa al posto della sua e la
 TV la vede entro 10 minuti. Sul dispositivo l'analisi locale vince sempre.
 
+## Curfs AI nel player (facoltativo)
+
+In pausa, accanto al titolo, una riga scritta da Gemini su quel momento preciso (con emoji e un
+colore). La TV chiede a `server/curfs-ai.py`, che raccoglie trama e cast (TVmaze, Wikipedia),
+sottotitoli, audio degli ultimi minuti e qualche fotogramma del file, e chiama Gemini Flash. Una
+frase copre 10 minuti di video: le pause dentro quel tratto la rimostrano senza chiamare di nuovo.
+
+- Chiave gratuita da https://aistudio.google.com/apikey in `~/.config/curfs-ai/.env`
+  (`GEMINI_API_KEY=...`, facoltativi `GEMINI_MODELS=` e `CURFS_AI_THINKING=`), mai nella repo.
+- Servizio: `server/curfs-ai.service` in `/etc/systemd/system/` (Python 3 + ffmpeg, nient'altro),
+  e il blocco `location /ai/` di `server/nginx-curfs-tv.conf`. Senza chiave o senza servizio la
+  riga semplicemente non compare.
+
 ## Installazione
 
 1. **Server**: copia `server/nginx-curfs-tv.conf` tra i siti di nginx sostituendo `LAN_IP`,

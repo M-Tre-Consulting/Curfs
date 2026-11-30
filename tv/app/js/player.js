@@ -10,6 +10,8 @@
 // - "Salta intro" e "Prossimo episodio" ai titoli di coda: sigla e coda le
 //   riconosce il server (tv/server/curfs-intro.py, stesso algoritmo di Curfs su
 //   iPhone e Mac) e le scrive in /media/.curfs/intro.json.
+// - Curfs AI (ai.js): in pausa, accanto al titolo, una riga su questo momento
+//   scritta da Gemini tramite il server (tv/server/curfs-ai.py).
 //
 // Sulla TV la GPU è debole: si muovono solo transform/opacity e la barra si
 // aggiorna solo quando è visibile.
@@ -18,6 +20,7 @@ import * as store from './store.js';
 import { MEDIA } from './catalog.js';
 import { t, lang } from './i18n.js';
 import { focus, focused, setScope } from './focus.js';
+import { createAI } from './ai.js';
 
 const KEY = {
   LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13,
@@ -89,7 +92,16 @@ export function openPlayer(title, episode, ui) {
   const topTitle = h('div', { class: 'p-title' });
   const topSub = h('div', { class: 'p-sub' });
   const clock = h('div', { class: 'p-clock' });
-  const top = h('div', { class: 'p-top' }, h('div', { class: 'p-heading' }, topTitle, topSub), clock);
+  // Curfs AI accanto al titolo: cosa si sta guardando, per l'episodio/film e il punto attuali.
+  // Niente Curfs AI su sigla e titoli di coda (riconosciuti dal server; coda non trovata = ultimi 2 minuti).
+  const aiOff = (t) => inIntro(t) || t >= (segments?.credits ? segments.credits[0] - 2 : duration - 120);
+  const ai = createAI(h, () => (video.src && duration > 0 && !aiOff(now()) ? {
+    id: id(), path: id().slice(2), kind: current ? 'episode' : 'movie', show: current ? title.name : null,
+    title: title.name, season: current?.season ?? null, episode: current?.number ?? null,
+    episodeTitle: current?.title ?? null, pos: now(), dur: duration,
+  } : null));
+  const titleRow = h('div', { class: 'p-title-row' }, topTitle, ai.el);
+  const top = h('div', { class: 'p-top' }, h('div', { class: 'p-heading' }, titleRow, topSub), clock);
 
   const played = h('div', { class: 'p-played' });
   const buffered = h('div', { class: 'p-buffered' });
@@ -193,6 +205,7 @@ export function openPlayer(title, episode, ui) {
     else if (!focused() || !root.contains(focused())) focus(bar);
     paintHint();
     updateBar();
+    ai.refresh();
     scheduleHide(stay);
   }
 
@@ -323,6 +336,8 @@ export function openPlayer(title, episode, ui) {
     video.currentTime = target;
     if (ended) { ended = false; video.play().catch(() => {}); }
     updateBar();
+    ai.refresh();
+    if (video.paused) ai.onPause();
     scheduleHide();
   }
 
@@ -558,6 +573,7 @@ export function openPlayer(title, episode, ui) {
     nextDismissed = false;
     duration = 0;
     segments = null;
+    ai.reset();
     state.playingKey = ep ? ep.id : title.id;
     topTitle.textContent = title.name;
     topSub.textContent = ep ? `${code(ep.season, ep.number)} · ${ep.title}` : '';
@@ -589,7 +605,11 @@ export function openPlayer(title, episode, ui) {
     showOSD({ focusOn: bar });
   }
 
+  let closing = false;
+
   function close() {
+    closing = true;
+    ai.reset();
     closePanel();
     cancelSeek();
     save();
@@ -607,9 +627,15 @@ export function openPlayer(title, episode, ui) {
 
   video.onwaiting = () => spinner.classList.remove('hidden');
   video.onplaying = () => { spinner.classList.add('hidden'); paintPlay(); scheduleHide(); };
-  video.onplay = paintPlay;
+  video.onplay = () => { paintPlay(); ai.onPlay(); };
   video.ontimeupdate = onTime;
-  video.onpause = () => { paintPlay(); if (!ended) showOSD({ stay: true }); save(); store.flush(); };
+  video.onpause = () => {
+    paintPlay();
+    if (!ended) showOSD({ stay: true });
+    if (!ended && !closing && !seek) ai.onPause();
+    save();
+    store.flush();
+  };
   video.ondurationchange = () => { duration = video.duration || duration; paintSegments(); };
   video.onended = () => {
     ended = true;

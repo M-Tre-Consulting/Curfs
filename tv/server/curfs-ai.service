@@ -1,0 +1,17 @@
+# Curfs AI per la TV (tv/server/curfs-ai.py). Copiare in /etc/systemd/system/
+# adattando utente e percorsi; chiave Gemini in ~/.config/curfs-ai/.env.
+[Unit]
+Description=Curfs AI (riga di Gemini nel player della TV)
+After=network-online.target mnt-nextcloud_data.mount
+Wants=network-online.target
+
+[Service]
+User=nicop
+ExecStart=/usr/bin/python3 /home/nicop/curfs-ai.py
+Environment=CURFS_MEDIA_ROOT=/mnt/nextcloud_data/SC
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

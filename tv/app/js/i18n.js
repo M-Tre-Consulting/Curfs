@@ -97,6 +97,8 @@ const STRINGS = {
   'Audio': ['Audio', 'Audio', 'Audio', 'Audio'],
   'Opzioni': ['Options', 'Opciones', 'Options', 'Optionen'],
   'Salta intro': ['Skip Intro', 'Saltar intro', 'Passer l’intro', 'Intro überspringen'],
+  'Curfs AI sta guardando la scena': [
+    'Curfs AI is watching the scene', 'Curfs AI está viendo la escena', 'Curfs AI regarde la scène', 'Curfs AI schaut sich die Szene an'],
   'Sigla saltata': ['Intro skipped', 'Intro saltada', 'Intro passée', 'Intro übersprungen'],
   'Sigla': ['Intro', 'Intro', 'Intro', 'Intro'],
   'Salta la sigla da sola': ['Skip intros automatically', 'Saltar la intro automáticamente', 'Passer l’intro automatiquement', 'Intro automatisch überspringen'],

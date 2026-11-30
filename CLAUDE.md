@@ -296,8 +296,8 @@ dal telefono. Creazione/modifica/foto solo da iPhone/Mac; la TV sceglie e mostra
 ## Curfs AI (`Companion/`, dal 2026-11-09)
 
 Voluta dall'utente: un "amico" che spiega cosa si sta guardando (personaggi, cosa ti sei perso,
-una scena), **senza spoiler** salvo richiesta esplicita, chat breve che non si salva. iPhone e Mac,
-**non la TV**. Gratis e legale:
+una scena), **senza spoiler** salvo richiesta esplicita, chat breve che non si salva. iPhone e Mac
+(sulla TV c'è una versione diversa, la riga in pausa: vedi Curfs TV). Gratis e legale:
 - **Modello**: Apple Intelligence sul dispositivo (`FoundationModels`, contesto 8192 token). Dove non
   c'è (`deviceNotEligible`) i tasti non compaiono (`CompanionChat.isOffered`); se è solo spenta o in
   download la chat lo dice. Guardrail `.permissiveContentTransformations`: con quelli normali le
@@ -390,6 +390,44 @@ non può salvare video sulla TV). Decisioni:
   Sul Pi c'erano due correzioni mai tornate nella repo (zoom per le TV che danno 1280x720 in
   `index.html`, scroll con lo zoom in `focus.js`): riportate. ⚠️ `deploy.sh` usa `rsync --delete`
   e sul Pi c'è `diag.html` che non sta in `app/`: copiare i file a mano o aggiungerlo prima.
+- **Curfs AI sulla TV** (2026-11-30, voluta dall'utente): in pausa, accanto al titolo, **una riga** (max ~65
+  caratteri, mai a capo) con 1-2 emoji, un colore e uno stile scelti dal modello (`color`, `underline`,
+  `highlight` = sfondo). **Gemini** chiamato dal server `tv/server/curfs-ai.py` (servizio `curfs-ai`,
+  127.0.0.1:8097, nginx `/ai/` sull'ingresso :8092; chiave in `~/.config/curfs-ai/.env` sul Pi, **mai nella
+  repo: è pubblica**). Le istruzioni non dipendono da una serie: gli esempi sono di altre opere (Lite li
+  copiava parola per parola) e i protagonisti senza indizio sono "i primi del cast".
+  - **Che frasi vuole l'utente**: MAI la cronaca della scena ("Verme Grigio urla la ritirata" = inutile), ma
+    richiami a battute dette prima (sempre chi l'ha detta e perché conta ora: una citazione nuda "non vuol dire
+    niente"), promesse/profezie, ironia, il dettaglio che si può non aver colto, il quadro più grande. Solo il
+    passato: niente allusioni a quello che sta per succedere (con +10% di trama oltre la pausa uscì "Jaime e
+    Brienne: chi l'avrebbe mai detto" prima che andassero a letto insieme, e "la lunga notte è finita" a 55:00).
+    Personaggi di contorno con un indizio di 2 parole tra parentesi.
+  - **Contesto** (`gather`, ~5-8 s sul Pi 4): TVmaze (cast, episodi); le trame Wikipedia di **tutti** gli
+    episodi precedenti (ultimi 10 interi, gli altri 600 caratteri; cache 60 giorni); le **battute esatte** della
+    sezione "Quotes" delle wiki Fandom degli episodi già visti (`episode_quotes`, wiki trovata da
+    `fandom_wiki` provando nomi e verificando la pagina di un episodio; mai l'episodio in corso); la trama
+    dell'episodio in corso tagliata a `pos/dur − 3%` (`plot_until`); sottotitoli del file se ci sono; **audio
+    degli ultimi 100 s** e **3 fotogrammi** (−60/−20 s e la pausa). Film: trama/cast Wikipedia, stesso taglio.
+  - **Scrittore** (`ask_gemini`, schema a passi): `scene` (chi parla, battute sentite) → `facts` (copiati dai
+    testi) → 3 `candidates` di tipo diverso, ognuna con `based_on` (fatto + codice episodio). Sui titoli
+    `scene = "CREDITS"` → nessuna frase.
+  - **Redattore** (`review`, sempre Lite): riceve solo gli episodi citati in `based_on` + l'episodio fin qui;
+    per ogni candidata vuole l'evidenza nei testi, « » solo per parole presenti, chi parla giusto, niente
+    cronaca/futuro/pronomi ambigui; sceglie la migliore valida. >70 caratteri scartate prima. Se scarta tutto,
+    secondo giro dello scrittore con le ragioni; poi niente frase (meglio niente che sbagliata). Log
+    `journalctl -u curfs-ai`: `[i] OK/NO punteggio frase · problemi`.
+  - **Modelli**: `GEMINI_MODELS` (ultimo = Lite, paracadute in parallelo); i Flash grandi scrivono se rispondono
+    entro `CURFS_AI_PRIMARY_WAIT` s. ⚠️ Quota gratuita **20 richieste/giorno per ogni Flash grande**; Lite ha
+    anche un limite al minuto (token: i test a raffica lo superano). 429 → panchina fino al `retryDelay`
+    (breve: aspetta e riprova), timeout → panchina 10 min (`_bench`). `gemini-2.5-flash` dà 404 alle chiavi
+    nuove. `thinkingLevel` da `CURFS_AI_THINKING` (low). Uso: ~10-15 s dalla pausa alla frase.
+    `python3 curfs-ai.py --context '<json>'` mostra il contesto senza chiamare Gemini.
+  - **TV** (`app/js/ai.js`): parte 450 ms dopo la pausa, scintilla che pulsa + "Curfs AI sta guardando la
+    scena" + tre puntini, poi le parole entrano una alla volta. **Una frase vale 10 minuti di video** da dove
+    è nata (pause dentro quel tratto la rimostrano); ultima frase e le 6 precedenti in localStorage
+    `curfs.ai.<id>`, mandate al server per non ripetersi. Spento su sigla e titoli di coda (`intro.json`; coda
+    quasi mai riconosciuta → ultimi 120 s). Emoji come immagini Twemoji (jsDelivr). Senza chiave
+    (`/ai/health` → `key: false`) il chip non compare.
 - `tv/server/faststart.sh`: sposta il `moov` all'inizio (ffmpeg `-c copy`); senza, sulla TV ~7 s
   per partire. Sul Pi gira anche di notte da cron.
 
