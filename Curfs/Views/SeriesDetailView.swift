@@ -41,6 +41,9 @@ struct SeriesDetailView: View {
 
     @State private var pendingDelete: MediaItem?
     @State private var pendingDeleteSeason: Int?
+    @State private var pendingServerDelete: ServerDeletionRequest?
+    /// Episodi forniti da un'estensione (vedi `SeriesExtras`), di solito vuoto.
+    @State private var extras: [ExtraEpisode] = []
     @State private var posterEditor = PosterEditor()
     @State private var introStatus = IntroAnalysisStatus.shared
     /// Sigla calcolata dal server, per percorso del file sul server.
@@ -136,12 +139,31 @@ struct SeriesDetailView: View {
         }
     }
 
-    private var allSeasons: [Int] { Array(Set(entries.map(\.season))).sorted() }
+    /// Stagioni con qualcosa in libreria o sul server, più quelle che ci sono
+    /// solo tra gli episodi dell'estensione.
+    private var allSeasons: [Int] { Array(Set(entries.map(\.season) + missingExtras.map(\.season))).sorted() }
 
     private var currentSeason: Int {
         if let selectedSeason, allSeasons.contains(selectedSeason) { return selectedSeason }
-        return nextToWatch?.season ?? allSeasons.first ?? 1
+        let real = Set(entries.map(\.season)).sorted()
+        return nextToWatch?.season ?? real.first ?? allSeasons.first ?? 1
     }
+
+    private var extraNames: [String] {
+        var names = [showName]
+        if let name = remoteTitle?.name, name != showName { names.append(name) }
+        return names
+    }
+
+    /// Episodi dell'estensione che non ci sono né in libreria né sul server
+    /// (solo a catalogo letto: prima sembrerebbero mancare tutti).
+    private var missingExtras: [ExtraEpisode] {
+        guard !extras.isEmpty, !isLoadingCatalog else { return [] }
+        let have = Set(entries.compactMap { e in e.number.map { Self.key(e.season, $0) } })
+        return extras.filter { !have.contains(Self.key($0.season, $0.number)) }
+    }
+
+    private var seasonExtras: [ExtraEpisode] { missingExtras.filter { $0.season == currentSeason } }
 
     private var seasonEntries: [Entry] { entries.filter { $0.season == currentSeason } }
 
@@ -190,14 +212,9 @@ struct SeriesDetailView: View {
                 }
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }
-            if seasonEntries.contains(where: { $0.item != nil }) {
+            if seasonEntries.contains(where: { $0.item != nil }) || isOnServer {
                 ToolbarItem(placement: .primaryAction) {
-                    Button(role: .destructive) {
-                        pendingDeleteSeason = currentSeason
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .accessibilityLabel("Rimuovi stagione dalla libreria")
+                    removeMenu
                 }
             }
         }
@@ -229,6 +246,14 @@ struct SeriesDetailView: View {
         }
         #endif
         .task { await loadCatalog() }
+        .task(id: extraNames) {
+            guard let provider = SeriesExtras.provider else { return }
+            extras = await provider.episodes(forShow: extraNames)
+        }
+        .serverDeletion($pendingServerDelete) { request in
+            if case .series = request.scope { dismiss() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .remoteCatalogChanged)) { _ in reloadCatalog() }
         .task { await availability.refresh(libraryEpisodes) }
         .task(id: "\(showName)-\(currentSeason)-\(seasonEntries.count)") {
             prioritizeIntroDetection()
@@ -262,6 +287,50 @@ struct SeriesDetailView: View {
         } message: {
             Text("Gli episodi scaricati vengono cancellati dall'app; quelli sul server restano guardabili in streaming.")
         }
+    }
+
+    /// La serie sta (almeno in parte) sul server: si può eliminare da lì.
+    private var isOnServer: Bool {
+        ServerDeletion.isAvailable && (remoteTitle != nil || libraryEpisodes.contains(where: \.isRemoteOrigin))
+    }
+
+    private var serverName: String { remoteTitle?.name ?? showName }
+
+    /// Cestino in alto: togliere la stagione dalla libreria, o eliminare
+    /// stagione / serie intera dal server. Le azioni sono rimandate al giro
+    /// dopo (NSMenu bloccato su Mac, vedi CLAUDE.md).
+    private var removeMenu: some View {
+        let season = currentSeason
+        return Menu {
+            if seasonEntries.contains(where: { $0.item != nil }) {
+                Button(role: .destructive) {
+                    Task { @MainActor in pendingDeleteSeason = season }
+                } label: {
+                    Label("Rimuovi stagione dalla libreria", systemImage: "minus.circle")
+                }
+            }
+            if isOnServer {
+                Button(role: .destructive) {
+                    Task { @MainActor in pendingServerDelete = ServerDeletionRequest(name: serverName, scope: .season(season), localName: showName) }
+                } label: {
+                    Label("Elimina stagione dal server", systemImage: "xmark.bin")
+                }
+                Button(role: .destructive) {
+                    Task { @MainActor in pendingServerDelete = ServerDeletionRequest(name: serverName, scope: .series, localName: showName) }
+                } label: {
+                    Label("Elimina serie dal server", systemImage: "xmark.bin.fill")
+                }
+            }
+        } label: {
+            Image(systemName: "trash")
+        }
+        .accessibilityLabel("Rimuovi")
+    }
+
+    private func reloadCatalog() {
+        seasons = []
+        streamURLs = [:]
+        Task { await loadCatalog() }
     }
 
     private func deleteTitle(for item: MediaItem?) -> String {
@@ -671,7 +740,7 @@ struct SeriesDetailView: View {
 
     @ViewBuilder
     private var episodesSection: some View {
-        if entries.isEmpty {
+        if entries.isEmpty && missingExtras.isEmpty {
             if isLoadingCatalog {
                 ProgressView().padding().frame(maxWidth: .infinity)
             } else {
@@ -682,9 +751,25 @@ struct SeriesDetailView: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 seasonSelector
+                if seasonEntries.isEmpty, let provider = SeriesExtras.provider,
+                   let destination = provider.seasonDestination(currentSeason, show: extraNames) {
+                    NavigationLink { destination } label: {
+                        Label("Procurati la stagione intera", systemImage: "square.stack.3d.down.forward")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Color.accentColor)
+                }
                 LazyVStack(spacing: 12) {
                     ForEach(seasonEntries) { entry in
                         episodeRow(entry)
+                    }
+                    if let provider = SeriesExtras.provider {
+                        ForEach(seasonExtras) { extra in
+                            extraRow(extra, provider: provider)
+                        }
                     }
                 }
             }
@@ -698,11 +783,16 @@ struct SeriesDetailView: View {
                 HStack(spacing: 8) {
                     ForEach(allSeasons, id: \.self) { season in
                         let selected = season == currentSeason
+                        let onlyExtra = !entries.contains { $0.season == season }
                         Button {
                             withAnimation(.snappy) { selectedSeason = season }
                         } label: {
-                            Text("Stagione \(season)")
+                            HStack(spacing: 5) {
+                                if onlyExtra { Image(systemName: "arrow.down.circle").font(.caption) }
+                                Text("Stagione \(season)")
+                            }
                                 .font(.subheadline.weight(selected ? .semibold : .regular))
+                                .opacity(onlyExtra && !selected ? 0.7 : 1)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .foregroundStyle(selected ? Color.white : Color.primary)
@@ -761,7 +851,53 @@ struct SeriesDetailView: View {
                     Label("Togli dalla libreria", systemImage: "minus.circle")
                 }
             }
+            if let number = entry.number, entry.remote != nil || entry.stream != nil || entry.local?.isRemoteOrigin == true {
+                ServerDeletionMenuButton {
+                    pendingServerDelete = ServerDeletionRequest(name: serverName, scope: .episode(season: entry.season, episode: number), localName: showName)
+                }
+            }
         }
+    }
+
+    /// Episodio che manca ovunque: tocco → la pagina dell'estensione.
+    private func extraRow(_ extra: ExtraEpisode, provider: SeriesExtrasProvider) -> some View {
+        let status = provider.status(for: extra, show: extraNames)
+        return NavigationLink {
+            provider.destination(for: extra, show: extraNames)
+        } label: {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(.white.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .overlay {
+                        Image(systemName: status == nil ? "icloud.and.arrow.down" : "clock.arrow.circlepath")
+                            .font(.system(size: 20, weight: .light))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 124, height: 70)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: String(format: "S%02dE%02d", extra.season, extra.number))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(extra.title.isEmpty ? String(localized: "Episodio \(extra.number)") : extra.title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                        .foregroundStyle(.primary)
+                    Text(status ?? extra.released)
+                        .font(.caption2)
+                        .foregroundStyle(status == nil ? Color.secondary : Color.accentColor)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 24))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 32, height: 32)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(10)
+        .glassEffect(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     /// Si può scaricare (a parte un eventuale download già in corso, che

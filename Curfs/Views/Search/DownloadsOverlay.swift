@@ -12,6 +12,29 @@
 
 import SwiftUI
 
+/// Altri download da mostrare nello stesso pannello (es. quelli che fa un
+/// server per conto dell'utente). Nessuno nella versione pubblica: il
+/// pannello mostra solo i download di questo dispositivo.
+@MainActor
+protocol DownloadsPanelExtension: AnyObject {
+    /// Download in corso altrove: contano per mostrare il tasto e il numerino.
+    var activeCount: Int { get }
+    /// Righe sotto quelle del dispositivo (vuota se non c'è niente).
+    func section() -> AnyView
+    /// Aggiornamenti frequenti finché il pannello è aperto.
+    func watch() async
+}
+
+@MainActor
+enum DownloadsPanel {
+    static var `extension`: DownloadsPanelExtension?
+
+    /// Il tasto si mostra se c'è qualcosa in corso, qui o altrove.
+    static func isVisible(_ manager: RemoteDownloadManager) -> Bool {
+        manager.hasActiveDownloads || (`extension`?.activeCount ?? 0) > 0
+    }
+}
+
 struct DownloadsOverlay: View {
     var manager: RemoteDownloadManager
 
@@ -39,6 +62,17 @@ struct DownloadsOverlay: View {
                 .foregroundStyle(.primary)
                 .frame(width: 50, height: 50)
                 .contentShape(Circle())
+                .overlay(alignment: .topTrailing) {
+                    let count = manager.items.filter { $0.state.isActive }.count + (DownloadsPanel.extension?.activeCount ?? 0)
+                    if count > 0 && DownloadsPanel.extension != nil {
+                        Text(verbatim: "\(count)")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(Capsule().fill(Color.accentColor))
+                            .offset(x: 2, y: -2)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: Circle())
@@ -74,13 +108,17 @@ struct DownloadsOverlay: View {
             }
         }
         .padding(14)
-        .frame(width: 300)
+        .frame(width: DownloadsPanel.extension == nil ? 300 : 340)
+        .task { await DownloadsPanel.extension?.watch() }
     }
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(manager.items) { item in
                 row(for: item)
+            }
+            if let ext = DownloadsPanel.extension {
+                ext.section()
             }
         }
         .animation(.easeInOut(duration: 0.25), value: manager.items.map(\.id))

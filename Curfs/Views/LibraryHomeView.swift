@@ -22,6 +22,7 @@ struct LibraryHomeView: View {
     @State private var importVM = ImportViewModel()
     @State private var showImporter = false
     @State private var playingItem: MediaItem?
+    @State private var pendingServerDelete: ServerDeletionRequest?
     @State private var pendingDeleteMovie: MediaItem?
     @State private var pendingDeleteShow: ShowSummary?
     @State private var showLegal = false
@@ -66,7 +67,7 @@ struct LibraryHomeView: View {
                     content(recents)
                 }
 
-                if downloadManager.hasActiveDownloads {
+                if DownloadsPanel.isVisible(downloadManager) {
                     DownloadsOverlay(manager: downloadManager)
                         .transition(.scale(scale: 0.5, anchor: .bottomTrailing).combined(with: .opacity))
                 }
@@ -80,7 +81,7 @@ struct LibraryHomeView: View {
                     .animation(.easeInOut(duration: 0.25), value: importVM.isImporting)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: downloadManager.hasActiveDownloads)
+            .animation(.easeInOut(duration: 0.25), value: DownloadsPanel.isVisible(downloadManager))
             .navigationTitle("Libreria")
             .cleanWindowToolbar()
             // La pila della Libreria solo qui, sulla radice della home.
@@ -203,6 +204,7 @@ struct LibraryHomeView: View {
                 MacPlayerView(item: item, library: allItems)
             }
             #endif
+            .serverDeletion($pendingServerDelete)
             .confirmationDialog(
                 "Eliminare \"\(pendingDeleteMovie?.title ?? "")\"?",
                 isPresented: Binding(get: { pendingDeleteMovie != nil }, set: { if !$0 { pendingDeleteMovie = nil } }),
@@ -263,7 +265,7 @@ struct LibraryHomeView: View {
                 .padding(.vertical, 12)
                 // Spazio per la linguetta della Libreria sul bordo destro.
                 .padding(.trailing, 14)
-                .padding(.bottom, downloadManager.hasActiveDownloads ? 70 : 0)
+                .padding(.bottom, DownloadsPanel.isVisible(downloadManager) ? 70 : 0)
             }
             .safeAreaPadding(.horizontal, 16)
         }
@@ -293,6 +295,11 @@ struct LibraryHomeView: View {
                     pendingDeleteShow = ShowSummary(name: title.name, episodes: allItems.filter { $0.kind == .episode && $0.showName == title.name })
                 } label: {
                     Label("Togli dai recenti", systemImage: "trash")
+                }
+                if allItems.contains(where: { $0.kind == .episode && $0.showName == title.name && $0.isRemoteOrigin }) {
+                    ServerDeletionMenuButton {
+                        pendingServerDelete = ServerDeletionRequest(name: title.name, scope: .series)
+                    }
                 }
             }
         }
@@ -324,6 +331,11 @@ struct LibraryHomeView: View {
             pendingDeleteMovie = movie
         } label: {
             Label(movie.isRemote ? String(localized: "Togli dai recenti") : String(localized: "Elimina film"), systemImage: "trash")
+        }
+        if movie.isRemoteOrigin {
+            ServerDeletionMenuButton {
+                pendingServerDelete = ServerDeletionRequest(name: movie.title, scope: .movie)
+            }
         }
     }
 

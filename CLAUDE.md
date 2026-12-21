@@ -236,6 +236,26 @@ Film. Solo iPhone e Mac (la TV resta com'è).
   miniatura sempre vera: per gli episodi solo sul server `RemoteThumbnailView` (fotogramma dal file
   remoto, cache `thumbnails/remote-<sha>.jpg`, 2 alla volta).
 
+## Elimina dal server e agganci facoltativi (dal 2026-12-21)
+
+- **"Elimina dal server"** (voluto dall'utente: prima per togliere qualcosa dal Pi serviva SSH):
+  tenendo premuto un film/serie in home e nella Libreria del server, un episodio nella scheda serie,
+  e dal cestino in alto della scheda serie (stagione / serie intera). `Remote/ServerDeletion.swift`:
+  ritrova il titolo nel catalogo per nome, `RemoteContentProvider.deleteFromServer` fa DELETE
+  WebDAV dei file video, poi delle cartelle rimaste senza video (con le copertine dentro) e della
+  copertina del titolo; il catalogo si rilegge (`.remoteCatalogChanged`). Toglie anche le voci in
+  libreria (download compresi) e dal profilo. Lato nginx serve `dav_methods DELETE;` in
+  `location /` del sito dei video (applicato sul Pi il 2026-12-21, backup
+  `/home/nicop/curfs.nginx.bak-20261221-082305`); senza → `RemoteProviderError.deleteNotSupported`.
+  DELETE di una cartella: URL con lo slash finale (nginx risponde 204, provato).
+- **Agganci neutri** per la build personale, vuoti nella versione pubblica (l'app è quella di sempre):
+  `SeriesExtras.provider` (`Views/SeriesExtras.swift`: episodi che mancano sia in libreria sia sul
+  server, mostrati nelle loro stagioni della scheda serie, anche stagioni intere, con la pagina da
+  aprire) e `DownloadsPanel.extension` (`DownloadsOverlay.swift`: altri download sotto quelli del
+  dispositivo nello stesso popover in basso a destra, col numerino; `DownloadsPanel.isVisible`
+  decide quando mostrare il tasto). Le stagioni "solo estensione" non contano per Riprendi/
+  stagione iniziale: `entries` resta solo libreria + server.
+
 ## Profili (2.4.0, dal 2026-10-15)
 
 Voluti dall'utente: un profilo (nome + foto facoltativa) che vive **sul server dei video**, non

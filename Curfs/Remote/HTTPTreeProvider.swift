@@ -148,12 +148,78 @@ actor HTTPTreeProvider: RemoteContentProvider {
         return fallback
     }
 
-    private func delete(_ url: URL) async throws {
+    func deleteFromServer(_ title: RemoteTitle, season: Int?, episode: RemoteEpisode?) async throws -> [URL] {
+        let catalog = try await catalogEnsuringBuilt()
+        var files: [URL] = []
+        if title.kind == .movie {
+            if let url = catalog.fileURLByID[title.id] { files.append(url) }
+        } else if let episode {
+            if let url = catalog.fileURLByID[episode.id] { files.append(url) }
+        } else {
+            for s in catalog.seasonsByTitleID[title.id] ?? [] where season == nil || s.number == season {
+                files += s.episodes.compactMap { catalog.fileURLByID[$0.id] }
+            }
+        }
+        guard !files.isEmpty else { throw RemoteProviderError.notOnServer }
+
+        for url in files {
+            try await delete(url, notAllowed: .deleteNotSupported)
+        }
+        // Se ne va tutto il titolo: anche la sua copertina (per le serie
+        // in una cartella tutta loro ci pensa la pulizia delle cartelle).
+        let wholeTitle = title.kind == .movie || (season == nil && episode == nil)
+        if wholeTitle, let poster = catalog.customPosterFileByTitleID[title.id] {
+            try? await delete(poster)
+        }
+        await removeEmptyFolders(containing: files)
+
+        // Il catalogo va riletto: i titoli/episodi tolti non ci sono più.
+        self.catalog = nil
+        return files
+    }
+
+    /// Le cartelle dei file appena tolti (e le loro madri, fino alla radice
+    /// esclusa) che sono rimaste senza video né sottocartelle: via, con le
+    /// eventuali copertine dentro. Nel dubbio (errore nell'elenco) restano.
+    private func removeEmptyFolders(containing files: [URL]) async {
+        let basePath = baseURL.standardized.pathComponents.filter { $0 != "/" }
+        var folders = Set<[String]>()
+        for url in files {
+            let path = url.standardized.pathComponents.filter { $0 != "/" }
+            guard path.starts(with: basePath) else { continue }
+            let components = Array(path.dropFirst(basePath.count).dropLast())
+            if !components.isEmpty { folders.insert(components) }
+        }
+        var removed = Set<[String]>()
+        // Dalla più profonda: svuotata la stagione, tocca alla serie.
+        var queue = folders.sorted { $0.count > $1.count }
+        while let folder = queue.first {
+            queue.removeFirst()
+            guard !removed.contains(folder),
+                  let entries = try? await listDirectory(folder) else { continue }
+            let blocking = entries.contains { entry in
+                guard !removed.contains(folder + [entry.name]) else { return false }
+                return entry.type == "directory" || !Self.isPosterFileName(entry.name)
+            }
+            guard !blocking else { continue }
+            let url = URL(string: urlFor(folder).absoluteString + "/") ?? urlFor(folder)
+            guard (try? await delete(url, notAllowed: .deleteNotSupported)) != nil else { continue }
+            removed.insert(folder)
+            let parent = Array(folder.dropLast())
+            if !parent.isEmpty && !queue.contains(parent) {
+                queue.append(parent)
+                queue.sort { $0.count > $1.count }
+            }
+        }
+    }
+
+    private func delete(_ url: URL, notAllowed: RemoteProviderError = .uploadNotSupported) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "DELETE"
         let (_, response) = try await send { try await session.data(for: request) }
         // Già sparito dal server: va bene lo stesso.
         if (response as? HTTPURLResponse)?.statusCode == 404 { return }
+        if let code = (response as? HTTPURLResponse)?.statusCode, code == 405 || code == 501 { throw notAllowed }
         try Self.checkWrite(response)
     }
 

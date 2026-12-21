@@ -40,6 +40,7 @@ struct ServerLibraryView: View {
     @State private var showSettings = false
     @State private var didInitialLoad = false
     @State private var path: [RemoteTitle] = []
+    @State private var pendingServerDelete: ServerDeletionRequest?
 
     private var provider: RemoteContentProvider { RemoteContentProviderRegistry.shared }
 
@@ -59,12 +60,12 @@ struct ServerLibraryView: View {
                 AppBackground()
                 content
 
-                if downloadManager.hasActiveDownloads {
+                if DownloadsPanel.isVisible(downloadManager) {
                     DownloadsOverlay(manager: downloadManager)
                         .transition(.scale(scale: 0.5, anchor: .bottomTrailing).combined(with: .opacity))
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: downloadManager.hasActiveDownloads)
+            .animation(.easeInOut(duration: 0.25), value: DownloadsPanel.isVisible(downloadManager))
             .overlay {
                 if isPreparingPlayback {
                     ZStack {
@@ -129,6 +130,10 @@ struct ServerLibraryView: View {
             .onReceive(NotificationCenter.default.publisher(for: .remotePosterChanged)) { _ in
                 runSearch(for: query, debounce: false)
             }
+            .serverDeletion($pendingServerDelete)
+            .onReceive(NotificationCenter.default.publisher(for: .remoteCatalogChanged)) { _ in
+                runSearch(for: query, debounce: false)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .remoteSourceConfigChanged)) { _ in
                 results = []
                 searchError = nil
@@ -176,7 +181,12 @@ struct ServerLibraryView: View {
                                 SearchResultCard(title: title)
                             }
                             .buttonStyle(PressableButtonStyle())
-                            .contextMenu { PosterMenuItems(title: title, editor: posterEditor) }
+                            .contextMenu {
+                                PosterMenuItems(title: title, editor: posterEditor)
+                                ServerDeletionMenuButton {
+                                    pendingServerDelete = ServerDeletionRequest(name: title.name, scope: .series)
+                                }
+                            }
                         } else {
                             Button {
                                 playMovie(title)
@@ -191,7 +201,7 @@ struct ServerLibraryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical)
-                .padding(.bottom, downloadManager.hasActiveDownloads ? 70 : 0)
+                .padding(.bottom, DownloadsPanel.isVisible(downloadManager) ? 70 : 0)
             }
             .safeAreaPadding(.horizontal, 16)
             .refreshable {
@@ -236,6 +246,9 @@ struct ServerLibraryView: View {
             }
         }
         PosterMenuItems(title: title, editor: posterEditor)
+        ServerDeletionMenuButton {
+            pendingServerDelete = ServerDeletionRequest(name: title.name, scope: .movie)
+        }
     }
 
     private func playMovie(_ title: RemoteTitle) {

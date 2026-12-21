@@ -71,6 +71,8 @@ enum RemoteProviderError: LocalizedError {
     case server(status: Int)
     case uploadNotSupported
     case profilesNotSupported
+    case deleteNotSupported
+    case notOnServer
     case unreachable(host: String)
 
     /// Traduce gli errori di rete di URLSession in `unreachable`, così chi
@@ -103,6 +105,10 @@ enum RemoteProviderError: LocalizedError {
             return String(localized: "Il server non accetta il caricamento di copertine: va abilitato PUT/DELETE (WebDAV) su nginx per i file poster.")
         case .profilesNotSupported:
             return String(localized: "Il server non accetta il salvataggio dei profili: va abilitato PUT/DELETE (WebDAV) su nginx per la cartella .curfs.")
+        case .deleteNotSupported:
+            return String(localized: "Il server non permette di cancellare i video: va abilitato DELETE (WebDAV) su nginx per la cartella dei video.")
+        case .notOnServer:
+            return String(localized: "Questo contenuto non si trova sul server.")
         case .unreachable(let host):
             if host.hasSuffix(".ts.net") {
                 return String(localized: "Server \(host) non raggiungibile: controlla che Tailscale sia acceso e connesso su questo dispositivo.")
@@ -134,6 +140,12 @@ protocol RemoteContentProvider: Sendable {
 
     /// Rimuove la copertina dell'utente: si torna a quella di iTunes (se c'è).
     func removeCustomPoster(for title: RemoteTitle) async throws -> URL?
+
+    /// Cancella dal server i file di un titolo: tutto (season nil), una
+    /// stagione, o un solo episodio. Anche le cartelle rimaste vuote e la
+    /// copertina del titolo se se ne va tutto. Restituisce gli URL dei file
+    /// video tolti, per togliere dalla libreria le voci che li usavano.
+    func deleteFromServer(_ title: RemoteTitle, season: Int?, episode: RemoteEpisode?) async throws -> [URL]
 }
 
 /// Provider "vuoto" usato finché non colleghi una fonte vera: la sezione
@@ -162,6 +174,10 @@ struct UnconfiguredRemoteProvider: RemoteContentProvider {
     }
 
     func removeCustomPoster(for title: RemoteTitle) async throws -> URL? {
+        throw RemoteProviderError.notConfigured
+    }
+
+    func deleteFromServer(_ title: RemoteTitle, season: Int?, episode: RemoteEpisode?) async throws -> [URL] {
         throw RemoteProviderError.notConfigured
     }
 }
