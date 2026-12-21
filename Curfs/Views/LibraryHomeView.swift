@@ -67,10 +67,6 @@ struct LibraryHomeView: View {
                     content(recents)
                 }
 
-                if DownloadsPanel.isVisible(downloadManager) {
-                    DownloadsOverlay(manager: downloadManager)
-                        .transition(.scale(scale: 0.5, anchor: .bottomTrailing).combined(with: .opacity))
-                }
 
                 if importVM.isImporting {
                     ImportProgressOverlay(
@@ -81,7 +77,6 @@ struct LibraryHomeView: View {
                     .animation(.easeInOut(duration: 0.25), value: importVM.isImporting)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: DownloadsPanel.isVisible(downloadManager))
             .navigationTitle("Libreria")
             .cleanWindowToolbar()
             // La pila della Libreria solo qui, sulla radice della home.
@@ -265,7 +260,7 @@ struct LibraryHomeView: View {
                 .padding(.vertical, 12)
                 // Spazio per la linguetta della Libreria sul bordo destro.
                 .padding(.trailing, 14)
-                .padding(.bottom, DownloadsPanel.isVisible(downloadManager) ? 70 : 0)
+                .padding(.bottom, 70) // tasto dei download in basso a destra
             }
             .safeAreaPadding(.horizontal, 16)
         }

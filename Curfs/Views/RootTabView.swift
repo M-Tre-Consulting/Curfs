@@ -34,6 +34,13 @@ struct RootTabView: View {
         ServerLibraryDrawerHost {
             tabView
         }
+        // Download (offline su questo dispositivo, più quelli di un'eventuale
+        // estensione): un solo tasto in basso a destra, sempre presente, sopra
+        // a tutte le schede e alla Libreria del server.
+        .overlay {
+            DownloadsOverlay(manager: RemoteDownloadManager.shared)
+                .padding(.bottom, Self.tabBarInset)
+        }
         // Esc / ⌘L su Mac, tasti da tastiera su iPad: apri e chiudi la Libreria.
         .background {
             Button("Libreria") {
@@ -45,6 +52,15 @@ struct RootTabView: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
         }
+    }
+
+    /// Spazio per la barra delle schede (solo iPhone e solo se ci sono schede).
+    private static var tabBarInset: CGFloat {
+        #if os(iOS) && EXTRA_POSTERS
+        return 58
+        #else
+        return 0
+        #endif
     }
 
     @ViewBuilder

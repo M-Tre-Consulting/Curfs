@@ -252,8 +252,10 @@ Film. Solo iPhone e Mac (la TV resta com'è).
   `SeriesExtras.provider` (`Views/SeriesExtras.swift`: episodi che mancano sia in libreria sia sul
   server, mostrati nelle loro stagioni della scheda serie, anche stagioni intere, con la pagina da
   aprire) e `DownloadsPanel.extension` (`DownloadsOverlay.swift`: altri download sotto quelli del
-  dispositivo nello stesso popover in basso a destra, col numerino; `DownloadsPanel.isVisible`
-  decide quando mostrare il tasto). Le stagioni "solo estensione" non contano per Riprendi/
+  dispositivo nello stesso popover in basso a destra, col numerino). Il tasto dei download è
+  **uno solo e sempre visibile** (voluto dall'utente), montato in `RootTabView` sopra a tutte le
+  schede e alla Libreria del server (su iPhone con le schede alzato di 58 pt per la barra); non
+  rimetterlo dentro le singole schermate. Le stagioni "solo estensione" non contano per Riprendi/
   stagione iniziale: `entries` resta solo libreria + server.
 
 ## Profili (2.4.0, dal 2026-10-15)

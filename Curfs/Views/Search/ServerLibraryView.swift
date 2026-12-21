@@ -60,12 +60,7 @@ struct ServerLibraryView: View {
                 AppBackground()
                 content
 
-                if DownloadsPanel.isVisible(downloadManager) {
-                    DownloadsOverlay(manager: downloadManager)
-                        .transition(.scale(scale: 0.5, anchor: .bottomTrailing).combined(with: .opacity))
-                }
             }
-            .animation(.easeInOut(duration: 0.25), value: DownloadsPanel.isVisible(downloadManager))
             .overlay {
                 if isPreparingPlayback {
                     ZStack {
@@ -201,7 +196,7 @@ struct ServerLibraryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical)
-                .padding(.bottom, DownloadsPanel.isVisible(downloadManager) ? 70 : 0)
+                .padding(.bottom, 70) // tasto dei download in basso a destra
             }
             .safeAreaPadding(.horizontal, 16)
             .refreshable {

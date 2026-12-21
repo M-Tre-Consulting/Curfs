@@ -2,8 +2,8 @@
 //  DownloadsOverlay.swift
 //  Curfs
 //
-//  Download in corso nella sezione Cerca: un tasto rotondo in Liquid Glass in
-//  basso a destra (solo la freccia giù) che, toccato, apre un popover di
+//  Download: un tasto rotondo in Liquid Glass in basso a destra, sempre
+//  presente sopra a tutte le schede (RootTabView, dal 2026-12-21) (solo la freccia giù) che, toccato, apre un popover di
 //  sistema (con la sua animazione) alto quanto i download presenti; la X o un
 //  tocco fuori lo richiudono.
 //  Prima era un pannello con una riga per download largo tutto lo schermo:
@@ -76,7 +76,7 @@ struct DownloadsOverlay: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: Circle())
-        .accessibilityLabel(Text("Download in corso"))
+        .accessibilityLabel(Text("Download"))
     }
 
     /// Alto quanto le righe che contiene; se non ci stanno nello spazio che il
@@ -84,7 +84,7 @@ struct DownloadsOverlay: View {
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Download in corso")
+                Text("Download")
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Button {
@@ -114,6 +114,11 @@ struct DownloadsOverlay: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if manager.items.isEmpty {
+                Text("Nessun download su questo dispositivo.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(manager.items) { item in
                 row(for: item)
             }
