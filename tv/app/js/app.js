@@ -198,7 +198,8 @@ function renderTabs() {
       h('div', { class: 'brand' }, 'Curfs'),
       h('nav', { class: 'side-nav' },
         navButton('library', t('Libreria'), state.catalog ? plural(libraryCount, '1 titolo', '{n} titoli') : ''),
-        navButton('search', t('Server'), state.catalog ? plural(state.catalog.titles.length, '1 titolo', '{n} titoli') : '')),
+        navButton('search', t('Server'), state.catalog ? plural(state.catalog.titles.length, '1 titolo', '{n} titoli') : ''),
+        ...extraTabs.map((x) => navButton(x.id, x.label, x.sub?.() || '', x.icon))),
       state.tab === 'library' && libraryCount
         ? h('button', { class: `f pill side-edit ${state.editing ? 'danger' : ''}`, dataset: { key: 'edit' }, onclick: toggleEdit },
           state.editing ? t('Fine') : t('Modifica'))
@@ -207,16 +208,17 @@ function renderTabs() {
         profileButton(),
         // Firma M-Tre: senza la classe `f`, quindi il telecomando la salta e non si sceglie.
         h('div', { class: 'credit' }, h('img', { src: 'mtre-logo.png', alt: '' }), h('span', {}, 'M-Tre Consulting')))),
-    h('main', { class: 'scroll', dataset: { zone: 'main' } }, state.tab === 'library' ? libraryView() : searchView())));
+    h('main', { class: 'scroll', dataset: { zone: 'main' } }, state.tab === 'library' ? libraryView()
+      : (extraTabs.find((x) => x.id === state.tab)?.view() || searchView()))));
   const again = previous && app.querySelector(`.f[data-key="${CSS.escape(previous)}"]`);
   if (again) focus(again);
   else focusFirst(app.querySelector('main'));
   if (!focused()) focusFirst(app);
 }
 
-function navButton(tab, label, sub) {
+function navButton(tab, label, sub, svg) {
   const icon = h('span', { class: 'nav-icon' });
-  icon.innerHTML = ICONS[tab];
+  icon.innerHTML = ICONS[tab] || svg || '';
   return h('button', {
     class: `f nav-item ${state.tab === tab ? 'active' : ''}`, dataset: { key: 'tab-' + tab },
     onclick: () => { openTab(tab); toContent(); },
@@ -603,6 +605,24 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+// ---------- schede in più (estensione facoltativa)
+// Un file `extensions.js` accanto all'app, se c'è, può aggiungere schede alla barra a sinistra
+// (la versione pubblica non ne ha). Riceve gli strumenti dell'app per costruirle.
+
+const extraTabs = [];
+
+function loadExtensions() {
+  import('./extensions.js').then((m) => m.install?.({
+    h, t, push, pop, focus, focusFirst, focused, isBack, store,
+    profileId: () => store.activeProfile()?.id || null,
+    // un titolo del catalogo del server, per nome: aprirlo (serie) o farlo partire (film)
+    findInCatalog: (name) => state.catalog?.titles.find((x) => x.name.toLowerCase() === String(name).toLowerCase()) || null,
+    openTitle: (title) => { if (title.kind === 'series') openSeries(title); else play(title, null); },
+    addTab: (tab) => { extraTabs.push(tab); if (!stack.length) renderTabs(); },
+    rerender: () => { const top = stack[stack.length - 1]; if (top?.render) top.render(); else renderTabs(); },
+  })).catch(() => {});
+}
+
 // ---------- avvio
 
 state.catalog = store.cachedCatalog();
@@ -611,6 +631,7 @@ if (!store.libraryIds().length) state.tab = 'search';
 if (store.activeProfile()) renderTabs();
 else openProfilePicker(true);
 refreshCatalog();
+loadExtensions();
 
 // Tornando sull'app (o riaccendendo la TV) il minutaggio può essere cambiato
 // su iPhone o Mac.
