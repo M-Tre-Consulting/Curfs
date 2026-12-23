@@ -27,6 +27,7 @@ nginx-curfs-tv.conf). Solo libreria standard di Python + ffmpeg/ffprobe.
 
 import base64
 import concurrent.futures as cf
+import hashlib
 import json
 import os
 import re
@@ -339,9 +340,55 @@ def media_file(rel):
 
 def probe(path):
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "stream=index,codec_type,codec_name:stream_tags=language,title",
+        ["ffprobe", "-v", "error", "-show_entries", "stream=index,codec_type,codec_name,nb_frames:stream_tags=language,title:stream_disposition=forced",
          "-of", "json", str(path)], capture_output=True, text=True, timeout=20).stdout
     return json.loads(out or "{}").get("streams", [])
+
+
+TEXT_SUBS = ("mov_text", "subrip", "ass", "ssa", "webvtt")
+
+
+def subtitle_tracks(streams):
+    """Tracce per il menu della TV. "Forzati" (solo cartelli e parti in lingua straniera): spesso il
+    file non lo dice, ma hanno molte meno battute dell'altra traccia nella stessa lingua."""
+    subs = [s for s in streams if s.get("codec_type") == "subtitle" and s.get("codec_name") in TEXT_SUBS]
+    lang = lambda s: (s.get("tags") or {}).get("language", "")
+    count = lambda s: int(s.get("nb_frames") or 0)
+    longest = {}
+    for s in subs:
+        longest[lang(s)] = max(longest.get(lang(s), 0), count(s))
+    return [{
+        "index": s["index"], "lang": lang(s),
+        "forced": bool((s.get("disposition") or {}).get("forced")
+                       or "forced" in ((s.get("tags") or {}).get("title") or "").lower()
+                       or 0 < count(s) < longest[lang(s)] * 0.4),
+    } for s in subs]
+
+
+def subtitle_cues(path, index):
+    """[[inizio, fine, testo], ...] di una traccia, in cache finché il file non cambia."""
+    st = path.stat()
+    key = hashlib.sha1(f"{path}|{st.st_mtime}|{st.st_size}|{index}".encode()).hexdigest()
+    cache = CACHE_DIR / f"cues-{key}.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    out = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", f"0:{index}", "-f", "srt", "pipe:"],
+                         capture_output=True, text=True, errors="replace", timeout=80, check=True).stdout
+    sec = lambda h, m, s, ms: int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000
+    cues = []
+    marks = list(re.finditer(r"^\d+\n(\d+):(\d+):(\d+),(\d+) --> (\d+):(\d+):(\d+),(\d+).*$", out, re.M))
+    for i, m in enumerate(marks):
+        body = out[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(out)]
+        body = re.sub(r"</?(?:i|b|u|s|font)\b[^>]*>|\{\\[^}]*\}", "", body).replace("\\h", " ")
+        body = "\n".join(r.strip() for r in body.split("\n") if r.strip())
+        if body:
+            cues.append([sec(*m.groups()[:4]), sec(*m.groups()[4:]), body])
+    cues.sort(key=lambda c: c[0])
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_suffix(f".{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(cues, ensure_ascii=False))
+    tmp.replace(cache)
+    return cues
 
 
 def srt_lines(text):
@@ -362,7 +409,7 @@ def srt_lines(text):
 
 def subtitles(path, streams, lang):
     """Battute (tempo, testo) della traccia migliore: lingua della TV, poi inglese, poi la prima."""
-    subs = [s for s in streams if s.get("codec_type") == "subtitle" and s.get("codec_name") in ("mov_text", "subrip", "ass", "ssa", "webvtt")]
+    subs = [s for s in streams if s.get("codec_type") == "subtitle" and s.get("codec_name") in TEXT_SUBS]
     if not subs:
         return [], None
     def score(s):
@@ -907,7 +954,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.rstrip("/").endswith("health"):
             return self.reply(200, {"ok": True, "key": bool(api_key()), "models": MODELS})
+        url = urllib.parse.urlsplit(self.path)
+        if url.path.rstrip("/").endswith("subs"):
+            return self.subs(urllib.parse.parse_qs(url.query))
         self.reply(404, {"error": "not_found"})
+
+    def subs(self, q):
+        """Sottotitoli dentro il file (il browser della TV non li legge): /subs?path=…[&track=N].
+        Non passa da Gemini: funziona anche senza chiave."""
+        try:
+            path = media_file(q.get("path", [""])[0])
+            tracks = subtitle_tracks(probe(path))
+            if "track" not in q:
+                return self.reply(200, {"tracks": tracks})
+            index = int(q["track"][0])
+            if index not in [x["index"] for x in tracks]:
+                raise ValueError("traccia non trovata")
+            self.reply(200, {"cues": subtitle_cues(path, index)})
+        except ValueError as e:
+            self.reply(400, {"error": str(e)})
+        except Exception as e:
+            log("sottotitoli:", repr(e))
+            self.reply(502, {"error": "subs_failed"})
 
     def do_POST(self):
         if not self.path.rstrip("/").endswith("moment"):

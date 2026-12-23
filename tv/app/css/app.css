@@ -332,6 +332,16 @@ main.scroll { padding: 56px 72px 80px; }
 .p-next-count i { display: block; height: 100%; background: var(--accent-2); transform-origin: 0 50%; transition: transform 1s linear; }
 .p-next-hint { font-size: 22px; color: var(--muted); margin-top: 16px; }
 
+/* Sottotitoli: salgono quando ci sono i comandi o la cartolina del prossimo episodio. */
+.p-subs {
+  position: absolute; left: 50%; bottom: 80px; width: 1060px; margin-left: -530px; text-align: center; pointer-events: none;
+  font-size: 46px; font-weight: 600; line-height: 1.3; color: #fff; white-space: pre-line;
+  text-shadow: 0 0 4px #000, 0 2px 6px #000, 2px 2px 2px #000, -2px -2px 2px #000; transition: transform .25s;
+}
+.player:not(.osd-off) .p-subs, .p-next:not(.hidden) ~ .p-subs { transform: translateY(-240px); }
+.player:not(.osd-off) .p-next:not(.hidden) ~ .p-subs { transform: translateY(-500px); }
+.player.panel-on .p-subs { transform: translateX(-350px); }
+
 .p-panel {
   position: absolute; top: 0; right: 0; bottom: 0; width: 700px; padding: 70px 50px 50px; display: flex; flex-direction: column;
   background: rgba(18, 8, 31, .96); border-left: 2px solid var(--line); transition: opacity .2s;
@@ -352,6 +362,7 @@ main.scroll { padding: 56px 72px 80px; }
 .p-row.focus { border-color: var(--accent-2); background: var(--card); color: #fff; }
 .p-row-code { font-size: 22px; font-weight: 700; color: var(--muted); width: 104px; flex: none; }
 .p-row-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-row-value { flex: none; max-width: 330px; font-size: 24px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-row-tag { font-weight: 800; color: var(--accent-2); }
 .p-row-bar { width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; flex: none; }
 .p-row-bar i { display: block; height: 100%; background: var(--accent-2); transform-origin: 0 50%; }

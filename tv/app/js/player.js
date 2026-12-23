@@ -6,7 +6,8 @@
 //   frattempo la barra mostra dove si arriverà. OK salta subito, Indietro annulla.
 // - Tasti numerici: 1-9 = 10%-90%, 0 = dall'inizio.
 // - ↑/↓ aprono la fila dei comandi: pausa, episodio precedente/successivo,
-//   elenco episodi, lingua audio, opzioni (velocità, sigla saltata da sola).
+//   elenco episodi, audio (traccia e sottotitoli), opzioni (velocità, sigla
+//   saltata da sola).
 // - "Salta intro" e "Prossimo episodio" ai titoli di coda: sigla e coda le
 //   riconosce il server (tv/server/curfs-intro.py, stesso algoritmo di Curfs su
 //   iPhone e Mac) e le scrive in /media/.curfs/intro.json.
@@ -21,6 +22,7 @@ import { MEDIA } from './catalog.js';
 import { t, lang } from './i18n.js';
 import { focus, focused, setScope } from './focus.js';
 import { createAI } from './ai.js';
+import { createSubtitles } from './subtitles.js';
 
 const KEY = {
   LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13,
@@ -133,9 +135,10 @@ export function openPlayer(title, episode, ui) {
   const panel = h('div', { class: 'p-panel hidden' });
   const toast = h('div', { class: 'p-toast hidden' });
   const shade = h('div', { class: 'p-shade' });
+  const subs = createSubtitles(h, video);
 
   const root = h('div', { class: 'player osd-off' },
-    video, shade, spinner, top, bottom, seekBadge, skipPill, nextCard, panel, toast);
+    video, shade, spinner, top, bottom, seekBadge, skipPill, nextCard, subs.el, panel, toast);
 
   // ---------- stato
 
@@ -144,7 +147,7 @@ export function openPlayer(title, episode, ui) {
   let saveTimer = 0;
   let clockTimer = 0;
   let toastTimer = 0;
-  let panelOpen = null;      // 'list' | 'audio' | 'options'
+  let panelOpen = null;      // 'list' | 'audio' | 'audio-track' | 'audio-subs' | 'options'
   let segments = null;       // { intro: [a, b], credits: [a, b] } dell'episodio corrente
   let introSkipped = false;  // sigla saltata in automatico (una volta per episodio)
   let nextDismissed = false; // "Prossimo episodio" chiuso con Indietro (finché non si esce dalla zona)
@@ -462,7 +465,7 @@ export function openPlayer(title, episode, ui) {
     panel.classList.add('hidden');
     root.classList.remove('panel-on');
     setScope(null);
-    const btn = { list: listBtn, audio: audioBtn, options: optionsBtn }[from];
+    const btn = { list: listBtn, options: optionsBtn }[from] || audioBtn;
     showOSD({ focusOn: btn && btn.isConnected ? btn : bar });
   }
 
@@ -502,7 +505,57 @@ export function openPlayer(title, episode, ui) {
     if (i >= 0) list.forEach((tr, j) => { tr.enabled = j === i; });
   }
 
-  function openAudio() {
+  /** Audio: prima si sceglie tra Traccia e Sottotitoli, poi l'elenco. Indietro torna qui. */
+  function openAudio(from = 'track') {
+    const list = tracks();
+    const active = list ? list.findIndex((tr) => tr.enabled) : -1;
+    const row = (key, label, value, open) => h('button', {
+      class: 'f p-row', dataset: { key, autofocus: from === key || null }, onclick: open,
+    }, h('span', { class: 'p-row-text' }, label), h('span', { class: 'p-row-value' }, value), h('span', { class: 'p-row-tag' }, '›'));
+    openPanel('audio', t('Audio'), [
+      row('track', t('Traccia'), active >= 0 ? ui.trackName(list[active], active) : '', openTracks),
+      row('subs', t('Sottotitoli'), subs.selected ? subsName(subs.selected) : t('Disattivati'), openSubs),
+    ], t('OK per scegliere · Indietro per chiudere'));
+  }
+
+  function subsName(track) {
+    const name = ui.trackName({ language: track.lang }, track.index);
+    return track.forced ? `${name} · ${t('forzati')}` : name;
+  }
+
+  function openSubs() {
+    const text = (s) => [h('p', { class: 'p-panel-text' }, s)];
+    const paint = (rows, footer) => openPanel('audio-subs', t('Sottotitoli'), rows, footer);
+    const path = id().slice(2);
+    paint(text(t('Carico i sottotitoli…')), t('Indietro per tornare'));
+    subs.list(path).then((found) => {
+      if (panelOpen !== 'audio-subs' || path !== id().slice(2)) return;
+      if (!found.length) { paint(text(t('Questo video non ha sottotitoli.')), t('Indietro per tornare')); return; }
+      // Prima la lingua della TV, poi l'inglese; quelli completi prima dei forzati.
+      const rank = (x) => { const c = ui.audioCode(x.lang); return (c === lang ? 0 : c === 'en' ? 2 : 4) + (x.forced ? 1 : 0); };
+      const seen = {};
+      const row = (key, label, track) => {
+        const on = (subs.selected?.index ?? null) === (track?.index ?? null);
+        return h('button', {
+          class: `f p-row ${on ? 'active' : ''}`, dataset: { key, autofocus: on || null },
+          onclick: () => {
+            closePanel();
+            subs.select(path, track).catch(() => flash(t('Sottotitoli non disponibili')));
+          },
+        }, h('span', { class: 'p-row-text' }, label), on ? h('span', { class: 'p-row-tag' }, '✓') : null);
+      };
+      paint([row('s-off', t('Disattivati'), null),
+        ...[...found].sort((a, b) => rank(a) - rank(b)).map((x) => {
+          const name = subsName(x);
+          seen[name] = (seen[name] || 0) + 1;
+          return row('s' + x.index, seen[name] > 1 ? `${name} ${seen[name]}` : name, x);
+        })], t('OK per scegliere · Indietro per tornare'));
+    }).catch(() => {
+      if (panelOpen === 'audio-subs') paint(text(t('Sottotitoli non disponibili')), t('Indietro per tornare'));
+    });
+  }
+
+  function openTracks() {
     const list = tracks();
     let rows;
     if (!list) rows = [h('p', { class: 'p-panel-text' }, t('Questa TV non permette di scegliere la lingua audio.'))];
@@ -517,8 +570,8 @@ export function openPlayer(title, episode, ui) {
         },
       }, h('span', { class: 'p-row-text' }, ui.trackName(tr, i)), tr.enabled ? h('span', { class: 'p-row-tag' }, '✓') : null));
     }
-    openPanel('audio', t('Lingua audio'), rows,
-      list && list.length > 1 ? t('OK per scegliere · Indietro per chiudere') : t('Indietro per chiudere'));
+    openPanel('audio-track', t('Traccia'), rows,
+      list && list.length > 1 ? t('OK per scegliere · Indietro per tornare') : t('Indietro per tornare'));
   }
 
   function openOptions() {
@@ -552,7 +605,10 @@ export function openPlayer(title, episode, ui) {
       return true;
     }
     if (k === KEY.OK) { if (f && panel.contains(f)) f.click(); return true; }
-    if (k === KEY.LEFT || isBack(k)) { closePanel(); return true; }
+    if (k === KEY.LEFT || isBack(k)) {
+      if (panelOpen.startsWith('audio-')) openAudio(panelOpen.slice(6)); else closePanel();
+      return true;
+    }
     return true;
   }
 
@@ -582,6 +638,7 @@ export function openPlayer(title, episode, ui) {
     layoutButtons();
     // Guardare qualcosa lo mette in libreria, come su iPhone: di una serie solo l'episodio.
     store.addToLibrary(title.id, ep ? ep.id : null);
+    subs.follow(id().slice(2)); // accesi: restano accesi anche nell'episodio dopo
 
     const p = store.progressOf(id());
     video.src = ep ? ep.url : title.url;
@@ -610,6 +667,7 @@ export function openPlayer(title, episode, ui) {
   function close() {
     closing = true;
     ai.reset();
+    subs.stop();
     closePanel();
     cancelSeek();
     save();

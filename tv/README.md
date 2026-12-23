@@ -25,7 +25,9 @@ modello provato). Questa non usa framework né build: i file in `app/` sono già
   Curfs), altrimenti Wikipedia → IMDb (tramite il proxy `/imdb/` di nginx, facoltativo) → iTunes.
 - **Lingua**: quella della TV (italiano, inglese, spagnolo, francese, tedesco; le altre in
   inglese), come Curfs su iPhone e Mac. Testi in `app/js/i18n.js`, con il testo italiano come chiave.
-- **Niente sottotitoli** per ora.
+- **Sottotitoli**: spenti di partenza, si accendono nel player da *Audio › Sottotitoli*. Il browser
+  della TV non legge quelli dentro i file mp4: li estrae il server (`server/curfs-ai.py`, `/ai/subs`,
+  ~2 s a film e poi in cache). Serve quel servizio, ma **non** la chiave Gemini.
 
 ## Telecomando
 
@@ -41,7 +43,7 @@ Nel player (`app/js/player.js`):
   centro mostrano dove arrivi (OK salta subito, Indietro annulla). Avanti/indietro veloce del
   telecomando: stessa cosa a passi da 30 s. **Tasti numerici**: 1-9 = 10%-90%, 0 = dall'inizio.
 - **OK** pausa/play; **↓/↑** apre la fila dei comandi: pausa, episodio precedente, **prossimo
-  episodio**, dall'inizio, elenco episodi, lingua audio, opzioni (velocità, sigla saltata da sola).
+  episodio**, dall'inizio, elenco episodi, audio (traccia o sottotitoli), opzioni (velocità, sigla saltata da sola).
   Anche CH+/CH− (o i tasti traccia successiva/precedente) cambiano episodio.
 - **Salta intro**: quando parte la sigla compare il tasto, OK la salta. Ai titoli di coda (o negli
   ultimi 20 s) la cartolina del prossimo episodio con 10 s di conto alla rovescia: OK subito,

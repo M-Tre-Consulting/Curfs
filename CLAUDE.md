@@ -368,8 +368,13 @@ una scena), **senza spoiler** salvo richiesta esplicita, chat breve che non si s
 Web app per la TV Hisense VIDAA dell'utente, **non Swift**: HTML/CSS/JS senza framework né build
 (`tv/app/`, moduli ES), servita dal Pi e aperta da un riquadro nel launcher della TV (installato
 con le funzioni di Sidee, vedi `tv/README.md`). Scope voluto dall'utente: libreria, serie →
-episodi, film → parte, rimozione, catalogo; **niente sottotitoli e niente download** (una web app
+episodi, film → parte, rimozione, catalogo; **niente download** (una web app
 non può salvare video sulla TV). Decisioni:
+- **Sottotitoli** (2026-12-23, voluti dall'utente; prima esclusi): *Audio › Traccia / Sottotitoli*, sempre
+  spenti quando si apre il player, se accesi restano accesi negli episodi dopo (stessa lingua). Chrome non
+  espone le tracce `mov_text` degli mp4: le estrae `curfs-ai.py` (`GET /ai/subs?path=…[&track=N]`, cache
+  `cues-*.json`, senza chiave Gemini) e le disegna `app/js/subtitles.js`. "Forzati" = dichiarati o con meno
+  del 40% delle battute dell'altra traccia nella stessa lingua.
 - Lingue come l'app (it/en/es/fr/de, fallback en) dalla lingua della TV (`navigator.language`),
   `app/js/i18n.js` con chiavi = testo italiano: un testo nuovo va aggiunto lì nelle 5 lingue.
 - `catalog.js` è il port di `FileNameParser` + `HTTPTreeProvider.classify`/`resolveGroupsAndMovies`:

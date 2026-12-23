@@ -114,7 +114,6 @@ const STRINGS = {
   'OK per guardarlo · Indietro per chiudere': [
     'OK to watch · Back to close', 'OK para verlo · Atrás para cerrar',
     'OK pour regarder · Retour pour fermer', 'OK zum Ansehen · Zurück zum Schließen'],
-  'Lingua audio': ['Audio Language', 'Idioma del audio', 'Langue audio', 'Audiosprache'],
   'Questa TV non permette di scegliere la lingua audio.': [
     'This TV doesn’t let you choose the audio language.',
     'Esta TV no permite elegir el idioma del audio.',
@@ -126,7 +125,15 @@ const STRINGS = {
   'OK per scegliere · Indietro per chiudere': [
     'OK to choose · Back to close', 'OK para elegir · Atrás para cerrar',
     'OK pour choisir · Retour pour fermer', 'OK zum Auswählen · Zurück zum Schließen'],
-  'Indietro per chiudere': ['Back to close', 'Atrás para cerrar', 'Retour pour fermer', 'Zurück zum Schließen'],
+  'Traccia': ['Track', 'Pista', 'Piste', 'Tonspur'],
+  'Sottotitoli': ['Subtitles', 'Subtítulos', 'Sous-titres', 'Untertitel'],
+  'Disattivati': ['Off', 'Desactivados', 'Désactivés', 'Aus'],
+  'forzati': ['forced', 'forzados', 'forcés', 'erzwungen'],
+  'Carico i sottotitoli…': ['Loading subtitles…', 'Cargando subtítulos…', 'Chargement des sous-titres…', 'Untertitel werden geladen…'],
+  'Questo video non ha sottotitoli.': ['This video has no subtitles.', 'Este vídeo no tiene subtítulos.', 'Cette vidéo n’a pas de sous-titres.', 'Dieses Video hat keine Untertitel.'],
+  'Sottotitoli non disponibili': ['Subtitles unavailable', 'Subtítulos no disponibles', 'Sous-titres indisponibles', 'Untertitel nicht verfügbar'],
+  'OK per scegliere · Indietro per tornare': ['OK to choose · Back to return', 'OK para elegir · Atrás para volver', 'OK pour choisir · Retour pour revenir', 'OK zum Auswählen · Zurück zum vorigen Menü'],
+  'Indietro per tornare': ['Back to return', 'Atrás para volver', 'Retour pour revenir', 'Zurück zum vorigen Menü'],
   'Traccia {n}': ['Track {n}', 'Pista {n}', 'Piste {n}', 'Spur {n}'],
   'Questo video non si riesce a riprodurre sulla TV.': [
     'This video can’t be played on the TV.',
