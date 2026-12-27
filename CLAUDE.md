@@ -455,6 +455,10 @@ non può salvare video sulla TV). Decisioni:
     `curfs.ai.<id>`, mandate al server per non ripetersi. Spento su sigla e titoli di coda (`intro.json`; coda
     quasi mai riconosciuta → ultimi 120 s). Emoji come immagini Twemoji (jsDelivr). Senza chiave
     (`/ai/health` → `key: false`) il chip non compare.
+- **Sincronizzazione della TV** (2026-12-26): il minutaggio si salva solo se la posizione è cambiata (`save` in player.js,
+  `persistProgress` su iPhone/Mac): in pausa si riscriveva la stessa posizione con l'ora di adesso e si cancellava quello
+  guardato altrove. `keepFresh` in app.js rilegge profilo (45 s) e catalogo (5 min) senza riavviare; `play` fa un `pull` prima
+  di aprire il player. Errori di rete su una sottocartella o su un `profile.json` non valgono come "sparito".
 - `tv/server/faststart.sh`: sposta il `moov` all'inizio (ffmpeg `-c copy`); senza, sulla TV ~7 s
   per partire. Sul Pi gira anche di notte da cron.
 

@@ -167,6 +167,8 @@ final class PlayerViewModel {
     }
 
     private var hasStarted = false
+    @ObservationIgnored private var lastSavedPosition: Double = 0
+    @ObservationIgnored private var lastSavedFinished = false
 
     func start() {
         // Riaprendo il player dal Picture-in-Picture è già avviato.
@@ -205,6 +207,8 @@ final class PlayerViewModel {
         loadMediaSelections()
 
         let resumeAt = item.playbackPosition
+        lastSavedPosition = resumeAt
+        lastSavedFinished = item.isFinished
         if resumeAt > 3, duration <= 0 || resumeAt < duration - 5 {
             player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600))
             currentTime = resumeAt
@@ -657,9 +661,17 @@ final class PlayerViewModel {
 
     private func persistProgress(force: Bool) {
         guard force || Date.now.timeIntervalSince(lastSavedAt) > 5 else { return }
+        lastSavedAt = .now
+        // "Guardato adesso" solo se il video si è mosso davvero dall'ultimo
+        // salvataggio. Prima chiudere un player rimasto in pausa per ore
+        // segnava la vecchia posizione come la più recente, e cancellava
+        // quello che intanto si era guardato su un altro dispositivo.
+        let position = didFinish ? -1 : currentTime
+        guard abs(position - lastSavedPosition) >= 1 || item.isFinished != lastSavedFinished else { return }
+        lastSavedPosition = position
+        lastSavedFinished = item.isFinished
         if !didFinish { item.playbackPosition = currentTime }
         item.lastPlayedAt = .now
-        lastSavedAt = .now
         // Un item in streaming aperto dalla sezione Cerca non è ancora in un
         // contesto SwiftData: lo inseriamo solo quando c'è qualcosa da
         // ricordare davvero (un minimo di avanzamento, o l'averlo finito),

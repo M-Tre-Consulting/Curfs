@@ -122,7 +122,7 @@ const collator = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
 
 async function list(components) {
   const res = await fetch(mediaURL(components) + (components.length ? '/' : ''), { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error(`Il server ha risposto ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`Il server ha risposto ${res.status}`), { status: res.status });
   return res.json();
 }
 
@@ -135,7 +135,9 @@ async function walk() {
     const batch = queue;
     queue = [];
     const results = await Promise.all(batch.map((c) => list(c).then((entries) => [c, entries], (err) => {
-      if (root) throw err;
+      // Una sottocartella che non c'è più o non si può leggere si salta; un errore di rete o del
+      // server no: i suoi titoli sparivano dal catalogo (e dalla libreria) fino al riavvio.
+      if (root || !(err.status >= 400 && err.status < 500)) throw err;
       return [c, []];
     })));
     root = false;

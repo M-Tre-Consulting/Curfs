@@ -43,9 +43,14 @@ export async function listProfiles() {
   if (res.status === 404) return [];
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const dirs = (await res.json()).filter((e) => e.type === 'directory').map((e) => e.name);
-  const profiles = await Promise.all(dirs.map((id) => fetch(folder(id) + 'profile.json', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null)));
+  // Solo un 404 vuol dire "profilo cancellato": un errore passeggero su questo file faceva
+  // sembrare cancellato il profilo in uso, e la TV tornava a "Chi guarda?" buttando i dati locali.
+  const profiles = await Promise.all(dirs.map(async (id) => {
+    const r = await fetch(folder(id) + 'profile.json', { cache: 'no-store' });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }));
   return profiles.filter(Boolean)
     .sort((a, b) => (a.created || 0) - (b.created || 0) || String(a.name).localeCompare(b.name));
 }

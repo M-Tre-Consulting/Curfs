@@ -614,12 +614,21 @@ export function openPlayer(title, episode, ui) {
 
   // ---------- caricamento
 
+  // Si salva solo se il video è andato avanti (o indietro) davvero: in pausa si continuava a
+  // riscrivere la stessa posizione con l'ora di adesso, e la TV lasciata in pausa cancellava
+  // quello che nel frattempo si guardava su iPhone o Mac (vince la voce più recente).
+  let savedPos = null;
+
   function save() {
-    if (duration > 0 && video.currentTime > 5) store.saveProgress(id(), video.currentTime, duration);
+    const pos = video.currentTime;
+    if (!(duration > 0 && pos > 5) || (savedPos != null && Math.abs(pos - savedPos) < 1)) return;
+    savedPos = pos;
+    store.saveProgress(id(), pos, duration);
   }
 
   function load(ep) {
     if (current !== undefined && video.src) save();
+    savedPos = null;
     cancelSeek();
     hideNext();
     closePanel();
@@ -644,7 +653,7 @@ export function openPlayer(title, episode, ui) {
     video.src = ep ? ep.url : title.url;
     video.onloadedmetadata = () => {
       duration = video.duration || 0;
-      if (p && !p.done && p.pos > 10 && p.pos < duration - 30) video.currentTime = p.pos;
+      if (p && !p.done && p.pos > 10 && p.pos < duration - 30) { video.currentTime = p.pos; savedPos = p.pos; }
       applyPreferredAudio();
       paintSegments();
       updateBar();
@@ -697,6 +706,7 @@ export function openPlayer(title, episode, ui) {
   video.ondurationchange = () => { duration = video.duration || duration; paintSegments(); };
   video.onended = () => {
     ended = true;
+    savedPos = duration;
     store.saveProgress(id(), duration, duration);
     store.flush();
     const next = nextEpisode();
@@ -785,7 +795,8 @@ export function openPlayer(title, episode, ui) {
     }
   }
 
-  push({ render: () => { app().replaceChildren(root); }, onKey });
+  // Già a schermo: non si rimonta (staccare il <video> dalla pagina lo mette in pausa).
+  push({ player: true, render: () => { if (!root.isConnected) app().replaceChildren(root); }, onKey });
   load(episode);
 
   function app() { return document.getElementById('app'); }

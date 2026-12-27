@@ -419,6 +419,10 @@ final class BackgroundDownloadEngine: NSObject, URLSessionDownloadDelegate, @unc
                     didCompleteWithError error: Error?) {
         guard let id = task.taskDescription.flatMap(UUID.init) else { return }
         stateQueue.async {
+            // Eco di un task già sostituito ("riprendi" ne crea uno nuovo):
+            // ignorarlo, sennò si perdeva il riferimento a quello nuovo e
+            // "annulla" non lo fermava più.
+            if let live = self.liveTasks[id], live.taskIdentifier != task.taskIdentifier { return }
             self.liveTasks[id] = nil
             guard let error else { return }   // il successo passa da didFinishDownloadingTo
             guard var record = self.records[id],

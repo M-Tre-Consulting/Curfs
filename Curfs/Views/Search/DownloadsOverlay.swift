@@ -42,7 +42,7 @@ struct DownloadsOverlay: View {
 
     var body: some View {
         toggleButton
-            .popover(isPresented: $isExpanded, arrowEdge: .bottom) {
+            .popover(isPresented: $isExpanded, arrowEdge: Self.arrowEdge) {
                 panel
                     #if os(iOS)
                     .presentationCompactAdaptation(.popover)
@@ -51,6 +51,16 @@ struct DownloadsOverlay: View {
             .padding(.trailing, 16)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+
+    /// Su iPhone si apre sopra al tasto: sotto non c'è posto, e il sistema lo
+    /// metteva di fianco, più stretto del contenuto (tagliato a destra).
+    private static var arrowEdge: Edge {
+        #if os(iOS)
+        .top
+        #else
+        .bottom
+        #endif
     }
 
     private var toggleButton: some View {
@@ -108,7 +118,10 @@ struct DownloadsOverlay: View {
             }
         }
         .padding(14)
-        .frame(width: DownloadsPanel.extension == nil ? 300 : 340)
+        // Larghezza preferita, non fissa: se il popover ha meno spazio il
+        // contenuto si stringe invece di uscire dal bordo.
+        .frame(idealWidth: DownloadsPanel.extension == nil ? 300 : 340,
+               maxWidth: DownloadsPanel.extension == nil ? 300 : 340)
         .task { await DownloadsPanel.extension?.watch() }
     }
 

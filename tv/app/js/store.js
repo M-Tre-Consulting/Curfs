@@ -11,6 +11,8 @@ const PROGRESS_KEY = 'curfs.progress';
 const CATALOG_KEY = 'curfs.catalog';
 const PROFILE_KEY = 'curfs.profile';
 const MIRROR_KEY = 'curfs.profileData';
+// Dati di un profilo lasciato prima di riuscire a mandarli al server: si riprendono tornandoci.
+const unsentKey = (id) => 'curfs.unsent.' + id;
 
 function read(key, fallback) {
   try {
@@ -98,7 +100,10 @@ export function setProfile(profile) {
     return;
   }
   if (mirror?.id !== profile.id) {
-    mirror = { id: profile.id, progress: {}, library: {}, rev: 0, progressDirty: false, libraryDirty: false };
+    if (mirror && (mirror.progressDirty || mirror.libraryDirty)) write(unsentKey(mirror.id), mirror);
+    mirror = read(unsentKey(profile.id), null)
+      || { id: profile.id, progress: {}, library: {}, rev: 0, progressDirty: false, libraryDirty: false };
+    try { localStorage.removeItem(unsentKey(profile.id)); } catch { /* pazienza */ }
     // Quello salvato solo sulla TV prima dei profili non passa al profilo
     // (che ha già quello di iPhone/Mac): si butta.
     write(PROGRESS_KEY, {});
@@ -230,48 +235,64 @@ function schedulePush() {
 
 /** Manda subito al server quello che manca (pausa, chiusura del player, libreria). */
 export async function flush() {
-  if (pushing) await pushing.catch(() => {});
+  while (pushing) await pushing.catch(() => {}); // uno alla volta, anche con più chiamate in attesa
   if (!usingProfile() || !(mirror.progressDirty || mirror.libraryDirty)) return;
+  // Il profilo può cambiare durante l'invio: si lavora sempre sui dati di quello di partenza.
+  const m = mirror;
   pushing = (async () => {
-    const id = mirror.id;
-    const rev = mirror.rev;
+    const id = m.id;
+    const rev = m.rev;
     let progress = null;
     let library = null;
-    if (mirror.libraryDirty) {
+    if (m.libraryDirty) {
       library = await profiles.fetchLibrary(id);
-      profiles.merge(library, mirror.library);
+      profiles.merge(library, m.library);
       await profiles.saveLibrary(id, library);
     }
-    if (mirror.progressDirty) {
+    if (m.progressDirty) {
       progress = await profiles.fetchProgress(id);
-      profiles.merge(progress, mirror.progress);
+      profiles.merge(progress, m.progress);
       await profiles.saveProgress(id, progress);
     }
-    if (mirror?.id !== id) return;
-    if (library) profiles.merge(mirror.library, library);
-    if (progress) profiles.merge(mirror.progress, progress);
-    if (mirror.rev === rev) { mirror.progressDirty = false; mirror.libraryDirty = false; }
+    if (library) profiles.merge(m.library, library);
+    if (progress) profiles.merge(m.progress, progress);
+    if (m.rev === rev) { m.progressDirty = false; m.libraryDirty = false; }
+    if (mirror !== m) {
+      if (m.rev === rev) try { localStorage.removeItem(unsentKey(id)); } catch { /* pazienza */ }
+      return;
+    }
     libraryCache = null;
     write(MIRROR_KEY, mirror);
   })();
-  try { await pushing; } catch { /* riprova al prossimo cambiamento */ } finally { pushing = null; }
+  // Non arrivato (rete, server): si riprova tra 30 s, non solo al prossimo cambiamento.
+  try { await pushing; } catch { schedulePush(); } finally { pushing = null; }
 }
 
 const newerThan = (mine, theirs) => Object.entries(mine).some(([k, e]) => !theirs[k] || e.at > theirs[k].at);
 
-/** Legge libreria e minutaggio del profilo dal server (cambiati su iPhone, Mac o un'altra TV). */
+let pulledAt = 0;
+
+/** Millisecondi dall'ultima lettura riuscita dal server. */
+export const pullAge = () => Date.now() - pulledAt;
+
+/**
+ * Legge libreria e minutaggio del profilo dal server (cambiati su iPhone, Mac o un'altra TV).
+ * Restituisce true se è cambiato qualcosa.
+ */
 export async function pull() {
-  if (!usingProfile()) return;
+  if (!usingProfile()) return false;
   const id = mirror.id;
   const [library, progress] = await Promise.all([profiles.fetchLibrary(id), profiles.fetchProgress(id)]);
-  if (mirror?.id !== id) return;
+  if (mirror?.id !== id) return false;
+  pulledAt = Date.now();
   if (newerThan(mirror.library, library)) mirror.libraryDirty = true;
   if (newerThan(mirror.progress, progress)) mirror.progressDirty = true;
-  profiles.merge(mirror.library, library);
-  profiles.merge(mirror.progress, progress);
+  const newLibrary = profiles.merge(mirror.library, library);
+  const newProgress = profiles.merge(mirror.progress, progress);
   libraryCache = null;
-  write(MIRROR_KEY, mirror);
+  if (newLibrary || newProgress) write(MIRROR_KEY, mirror);
   if (mirror.libraryDirty || mirror.progressDirty) await flush();
+  return newLibrary || newProgress;
 }
 
 // --- Lingua audio preferita (codice a 2 lettere): vale per i video seguenti.

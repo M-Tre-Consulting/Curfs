@@ -216,13 +216,14 @@ final class ProfileSync {
             let resolver = ServerPathResolver(base: server.baseURL)
             await removeMissingFromServer(server: server, context: context)
 
+            let sentRemovals = Self.pendingRemovals
             var library = try await server.library(for: profile.id)
             let libraryNewer = await applyLibrary(library, profileID: profile.id, context: context, resolver: resolver)
             if !libraryNewer.isEmpty {
                 library.merge(libraryNewer)
                 try await server.saveLibrary(library, for: profile.id)
             }
-            Self.defaults.removeObject(forKey: Self.removedKey)
+            forgetSentRemovals(sentRemovals)
 
             var progress = try await server.progress(for: profile.id)
             let progressNewer = applyProgress(progress, profileID: profile.id, context: context, resolver: resolver)
@@ -236,6 +237,29 @@ final class ProfileSync {
         } catch {
             lastError = error.localizedDescription
             throw error
+        }
+    }
+
+    private static var pendingRemovals: [String: Double] {
+        defaults.dictionary(forKey: removedKey) as? [String: Double] ?? [:]
+    }
+
+    /// Via solo le rimozioni appena mandate: quelle fatte mentre la
+    /// sincronizzazione era in corso partono con la prossima (prima si
+    /// perdevano, e il titolo restava sugli altri dispositivi).
+    private func forgetSentRemovals(_ sent: [String: Double]) {
+        let left = Self.pendingRemovals.filter { sent[$0.key] != $0.value }
+        if left.isEmpty { Self.defaults.removeObject(forKey: Self.removedKey) } else { Self.defaults.set(left, forKey: Self.removedKey) }
+    }
+
+    /// Ogni minuto con l'app aperta e in primo piano. Su Mac l'app resta
+    /// aperta per ore: senza, quello guardato altrove arrivava solo
+    /// riaprendola.
+    func keepSyncing() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(60))
+            guard !Task.isCancelled else { return }
+            if lastSync.map({ Date.now.timeIntervalSince($0) > 50 }) ?? true { sync() }
         }
     }
 
@@ -264,6 +288,9 @@ final class ProfileSync {
         var items = allItems(context)
         var byKey = itemsByKey(items)
         var newestApplied = appliedAt
+        let unresolvedKey = "Curfs.profile.unresolved.\(profileID)"
+        let unresolved = Set(Self.defaults.stringArray(forKey: unresolvedKey) ?? [])
+        var stillUnresolved: [String] = []
         var changed = false
 
         for (key, entry) in remote.items {
@@ -278,13 +305,16 @@ final class ProfileSync {
                 }
                 continue
             }
-            guard local.isEmpty, entry.at > appliedAt, pendingRemovals[key] == nil else { continue }
+            guard local.isEmpty, entry.at > appliedAt || unresolved.contains(key), pendingRemovals[key] == nil else { continue }
             let path: String?
             if let known = entry.path {
                 path = known
             } else {
                 path = await resolver.path(kind: entry.kind, title: entry.title, show: entry.show, season: entry.season, episode: entry.episode)
             }
+            // File non trovato adesso (server irraggiungibile, non ancora
+            // arrivato): si riprova, prima non compariva mai più.
+            if path == nil { stillUnresolved.append(key) }
             guard let path, let item = streamingItem(kind: entry.kind, title: entry.title, show: entry.show,
                                                      season: entry.season, episode: entry.episode, path: path, items: items) else { continue }
             item.dateAdded = Date(millisecondsSince1970: entry.at)
@@ -295,6 +325,7 @@ final class ProfileSync {
         }
         if changed { try? context.save() }
         Self.defaults.set(Double(newestApplied), forKey: appliedKey)
+        Self.defaults.set(stillUnresolved, forKey: unresolvedKey)
 
         items = allItems(context)
         byKey = itemsByKey(items)

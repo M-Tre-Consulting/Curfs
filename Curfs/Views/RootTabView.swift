@@ -97,6 +97,9 @@ struct RootTabView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { ProfileSync.shared.sync() }
         }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await ProfileSync.shared.keepSyncing() }
+        }
         .task {
             ProfileSync.shared.observeLibraryChanges()
             ProfileSync.shared.sync()

@@ -4,7 +4,7 @@
 import { loadCatalog, allEpisodes } from './catalog.js';
 import * as store from './store.js';
 import { posterFor } from './posters.js';
-import { listProfiles, avatarURL } from './profiles.js';
+import { listProfiles, avatarURL, normalized } from './profiles.js';
 import { t, plural, lang } from './i18n.js';
 import { focus, focusFirst, focused, move, setScope } from './focus.js';
 import { openPlayer } from './player.js';
@@ -82,6 +82,54 @@ async function refreshCatalog() {
   if (firstLoad && state.catalog) focusFirst(app.querySelector('main'));
 }
 
+/**
+ * Il server intanto cambia (download finiti, file tolti) e la TV non si "riavvia" quasi mai:
+ * prima il catalogo si leggeva solo all'apertura dell'app e i titoli nuovi non comparivano.
+ */
+let catalogAt = Date.now();
+let updating = null;
+
+function updateCatalog() {
+  if (!updating) {
+    updating = loadCatalog().then((catalog) => {
+      catalogAt = Date.now();
+      const recovered = !!state.error;
+      state.error = null;
+      if (!recovered && JSON.stringify(catalog.titles) === JSON.stringify(state.catalog?.titles)) return false;
+      state.catalog = catalog;
+      store.cacheCatalog(catalog);
+      store.indexCatalog(catalog);
+      return true;
+    }).finally(() => { updating = null; });
+  }
+  return updating;
+}
+
+const playerOpen = () => stack.some((s) => s.player);
+
+/** Ridisegna quello che si vede, se si può (non sopra una finestra di conferma o al player). */
+function refreshScreen() {
+  const top = stack[stack.length - 1];
+  if (top) { if (top.live) top.render(); return; }
+  const scroll = app.querySelector('main')?.scrollTop || 0;
+  renderTabs();
+  const main = app.querySelector('main');
+  if (main && scroll) main.scrollTop = scroll;
+}
+
+/** Ogni 20 s, e subito quando si torna sull'app: minutaggio e catalogo aggiornati. */
+let checking = false;
+async function keepFresh(force = false) {
+  if (checking || document.visibilityState !== 'visible' || !store.activeProfile() || playerOpen()) return;
+  checking = true;
+  try {
+    const jobs = [];
+    if (force || store.pullAge() > 45000) jobs.push(store.pull().catch(() => false));
+    if (force || Date.now() - catalogAt > 300000) jobs.push(updateCatalog().catch(() => false));
+    if ((await Promise.all(jobs)).some(Boolean) && !playerOpen()) refreshScreen();
+  } finally { checking = false; }
+}
+
 // ---------- profili (si creano da iPhone/Mac, qui si sceglie soltanto)
 // Obbligatori: senza un profilo si vede solo "Chi guarda?".
 
@@ -141,6 +189,7 @@ function profileButton() {
 function openProfilePicker(required) {
   const choose = (profile) => {
     if (profile.id !== store.activeProfile()?.id) {
+      store.flush().catch(() => {}); // quello che manca al profilo di prima (se non arriva resta sulla TV)
       store.setProfile(profile);
       state.lastKey = null;
     }
@@ -402,7 +451,7 @@ function dialog(text, detail, buttons) {
 
 function openSeries(title) {
   const screen = { title, season: null, lastKey: null };
-  const episodes = allEpisodes(title);
+  let episodes = allEpisodes(title);
   const resumeTarget = () => {
     const last = store.lastPlayed(episodes.map((e) => e.id));
     if (!last) return { ep: episodes[0], label: t('Guarda {c}', { c: code(episodes[0].season, episodes[0].number) }) };
@@ -436,6 +485,10 @@ function openSeries(title) {
   };
 
   const render = () => {
+    // Il catalogo può essere stato riletto mentre la scheda era aperta (episodio appena arrivato).
+    const fresh = titleById(title.id);
+    if (fresh && fresh !== title) { title = fresh; episodes = allEpisodes(title); }
+    const scroll = episodesBox?.isConnected ? episodesBox.scrollTop : 0;
     const fromEpisode = screen.lastKey && screen.lastKey !== 'resume';
     const previous = (fromEpisode && state.playingKey) || screen.lastKey || focused()?.dataset.key;
     screen.lastKey = null;
@@ -473,6 +526,7 @@ function openSeries(title) {
         })),
         episodesBox = h('div', { class: 'episodes' }, episodeRows(season)))));
     const again = previous && app.querySelector(`.f[data-key="${CSS.escape(previous)}"]`);
+    if (scroll) episodesBox.scrollTop = scroll;
     again ? focus(again) : focusFirst(app);
   };
 
@@ -487,6 +541,7 @@ function openSeries(title) {
   };
 
   push({
+    live: true,
     render,
     onKey: (k) => {
       const f = focused();
@@ -509,7 +564,17 @@ function openSeries(title) {
 
 // ---------- player (player.js)
 
-function play(title, episode) {
+let opening = false;
+
+async function play(title, episode) {
+  if (opening) return;
+  // Si riparte dal punto giusto anche se nel frattempo si è andati avanti su iPhone o Mac
+  // (al massimo un attimo: se il server non risponde si parte con quello che si sa).
+  if (store.pullAge() > 5000) {
+    opening = true;
+    await Promise.race([store.pull().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]);
+    opening = false;
+  }
   openPlayer(title, episode, {
     h, fmt, code, push, pop, isBack, state, audioCode, trackName,
     episodes: title.kind === 'series' ? allEpisodes(title) : [],
@@ -584,6 +649,7 @@ function isBack(k) {
 
 document.addEventListener('keydown', (e) => {
   const k = e.keyCode;
+  if (opening) { e.preventDefault(); return; } // il player sta per aprirsi
   const top = stack[stack.length - 1];
   if (top?.onKey && top.onKey(k)) { e.preventDefault(); return; }
   switch (k) {
@@ -613,13 +679,24 @@ const extraTabs = [];
 
 function loadExtensions() {
   import('./extensions.js').then((m) => m.install?.({
-    h, t, push, pop, focus, focusFirst, focused, isBack, store,
+    h, t, push, pop, focus, focusFirst, focused, isBack, store, dialog,
+    isTop: (screen) => stack[stack.length - 1] === screen,
+    refreshCatalog: () => updateCatalog().catch(() => false),
     profileId: () => store.activeProfile()?.id || null,
     // un titolo del catalogo del server, per nome: aprirlo (serie) o farlo partire (film)
-    findInCatalog: (name) => state.catalog?.titles.find((x) => x.name.toLowerCase() === String(name).toLowerCase()) || null,
+    // (senza contare maiuscole, punteggiatura e "(anno)" finale; se l'anno c'è da entrambe le parti deve combaciare)
+    findInCatalog: (name, kind = null, year = null) => {
+      const yearOf = (s) => String(s || '').match(/(?:19|20)\d{2}/)?.[0];
+      return state.catalog?.titles.find((x) => {
+        if ((kind && x.kind !== kind) || normalized(x.name) !== normalized(name)) return false;
+        const mine = x.name.match(/\(((?:19|20)\d{2})\)\s*$/)?.[1];
+        return !mine || !yearOf(year) || mine === yearOf(year);
+      }) || null;
+    },
+    playEpisode: (title, id) => { const e = allEpisodes(title).find((x) => x.id === id); if (e) play(title, e); },
     openTitle: (title) => { if (title.kind === 'series') openSeries(title); else play(title, null); },
     addTab: (tab) => { extraTabs.push(tab); if (!stack.length) renderTabs(); },
-    rerender: () => { const top = stack[stack.length - 1]; if (top?.render) top.render(); else renderTabs(); },
+    rerender: refreshScreen,
   })).catch(() => {});
 }
 
@@ -636,6 +713,6 @@ loadExtensions();
 // Tornando sull'app (o riaccendendo la TV) il minutaggio può essere cambiato
 // su iPhone o Mac.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !store.activeProfile()) return;
-  store.pull().catch(() => {}).then(() => { if (!stack.length) renderTabs(); });
+  if (document.visibilityState === 'visible') keepFresh(true);
 });
+setInterval(() => keepFresh(), 20000);
