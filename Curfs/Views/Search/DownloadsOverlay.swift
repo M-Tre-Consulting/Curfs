@@ -3,8 +3,8 @@
 //  Curfs
 //
 //  Download: un tasto rotondo in Liquid Glass in basso a destra, sempre
-//  presente sopra a tutte le schede (RootTabView, dal 2026-12-21) (solo la freccia giù) che, toccato, apre un popover di
-//  sistema (con la sua animazione) alto quanto i download presenti; la X o un
+//  presente sopra a tutte le schede (RootTabView, dal 2026-12-21) (solo la freccia giù) che, toccato, apre un pannello
+//  alto quanto i download presenti (su Mac un popover di sistema); la X o un
 //  tocco fuori lo richiudono.
 //  Prima era un pannello con una riga per download largo tutto lo schermo:
 //  scaricando una stagione intera copriva mezza pagina.
@@ -41,31 +41,43 @@ struct DownloadsOverlay: View {
     @State private var isExpanded = false
 
     var body: some View {
-        toggleButton
-            .popover(isPresented: $isExpanded, arrowEdge: Self.arrowEdge) {
-                panel
-                    #if os(iOS)
-                    .presentationCompactAdaptation(.popover)
-                    #endif
+        #if os(iOS)
+        // Pannello nostro, non un popover di sistema: con il tasto in basso a
+        // destra il sistema lo apriva sotto, schiacciato sulla barra delle
+        // schede, oppure di fianco e tagliato.
+        ZStack(alignment: .bottomTrailing) {
+            if isExpanded {
+                Color.black.opacity(0.001)
+                    .ignoresSafeArea()
+                    .onTapGesture { isExpanded = false }
+                    .accessibilityHidden(true)
             }
+            VStack(alignment: .trailing, spacing: 12) {
+                if isExpanded {
+                    panel
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) { isExpanded = false }
+                        .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
+                }
+                toggleButton
+            }
+            .padding(16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .animation(.spring(duration: 0.32, bounce: 0.18), value: isExpanded)
+        #else
+        toggleButton
+            .popover(isPresented: $isExpanded, arrowEdge: .bottom) { panel }
             .padding(.trailing, 16)
             .padding(.bottom, 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-    }
-
-    /// Su iPhone si apre sopra al tasto: sotto non c'è posto, e il sistema lo
-    /// metteva di fianco, più stretto del contenuto (tagliato a destra).
-    private static var arrowEdge: Edge {
-        #if os(iOS)
-        .top
-        #else
-        .bottom
         #endif
     }
 
     private var toggleButton: some View {
         Button {
-            isExpanded = true
+            isExpanded.toggle()
         } label: {
             Image(systemName: "arrow.down")
                 .font(.system(size: 18, weight: .semibold))
@@ -90,7 +102,7 @@ struct DownloadsOverlay: View {
     }
 
     /// Alto quanto le righe che contiene; se non ci stanno nello spazio che il
-    /// popover ha sullo schermo, le righe scorrono dentro.
+    /// pannello ha sullo schermo, le righe scorrono dentro.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
