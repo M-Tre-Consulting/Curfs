@@ -184,7 +184,7 @@ Film. Solo iPhone e Mac (la TV resta com'è).
   altro indirizzo dello stesso server (prima restavano per sempre, mai controllate).
 - **Riprendi** (`ResumeLogic`, usato da `ShowSummary.nextToWatch`, `SeriesDetailView.nextToWatch`,
   recenti): l'ultimo episodio **toccato** (finito o no); se finito, il successivo in ordine. Come la
-  TV (`continueTarget`/`resumeTarget`). Prima era "l'ultimo lasciato a metà": sul profilo di Susi
+  TV (`continueTarget`/`resumeTarget`). Prima era "l'ultimo lasciato a metà": su un profilo
   (TV arrivata a S7E2, S1-S6 tolte dal Pi) l'iPhone riproponeva un episodio vecchio della S6.
 - **Libreria del server = cassetto** (`Views/Library/ServerLibraryDrawer.swift`): pila di dispositivi
   (TV, cassa, tablet, portatile, telefono) in una linguetta di vetro sul bordo destro della home;
@@ -246,7 +246,7 @@ Film. Solo iPhone e Mac (la TV resta com'è).
   copertina del titolo; il catalogo si rilegge (`.remoteCatalogChanged`). Toglie anche le voci in
   libreria (download compresi) e dal profilo. Lato nginx serve `dav_methods DELETE;` in
   `location /` del sito dei video (applicato sul Pi il 2026-12-21, backup
-  `/home/nicop/curfs.nginx.bak-20261221-082305`); senza → `RemoteProviderError.deleteNotSupported`.
+  `/home/UTENTE/curfs.nginx.bak-20261221-082305`); senza → `RemoteProviderError.deleteNotSupported`.
   DELETE di una cartella: URL con lo slash finale (nginx risponde 204, provato).
 - **Agganci neutri** per la build personale, vuoti nella versione pubblica (l'app è quella di sempre):
   `SeriesExtras.provider` (`Views/SeriesExtras.swift`: episodi che mancano sia in libreria sia sul
@@ -273,7 +273,7 @@ dal telefono. Creazione/modifica/foto solo da iPhone/Mac; la TV sceglie e mostra
   la TV). Scrittura con WebDAV solo lì (`tv/server/nginx-curfs-profiles.conf`,
   `create_full_put_path`); sull'ingresso TV `:8092` solo PUT di `progress.json`/`library.json` di
   un profilo esistente (map + `if` → 403). Applicato sul Pi il 2026-10-15 (backup
-  `/home/nicop/*.nginx.bak-20261015-*`).
+  `/home/UTENTE/*.nginx.bak-20261015-*`).
 - Chiave condivisa per nome (`SyncKey` in Swift = `normalized/episodeKey/movieKey` in
   `tv/app/js/profiles.js`, verificate identiche): `e:<serie>:<s>:<e>` / `m:<titolo>`, minuscole,
   senza accenti, solo lettere/cifre, senza "(anno)" finale — locale importato e streaming del Pi

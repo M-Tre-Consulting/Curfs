@@ -6,8 +6,8 @@ After=network-online.target mnt-nextcloud_data.mount
 Wants=network-online.target
 
 [Service]
-User=nicop
-ExecStart=/usr/bin/python3 /home/nicop/curfs-ai.py
+User=UTENTE
+ExecStart=/usr/bin/python3 /home/UTENTE/curfs-ai.py
 Environment=CURFS_MEDIA_ROOT=/mnt/nextcloud_data/SC
 Restart=always
 RestartSec=5

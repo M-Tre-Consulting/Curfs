@@ -6,8 +6,8 @@ After=network-online.target mnt-nextcloud_data.mount curfs-siri.service
 Wants=network-online.target curfs-siri.service
 
 [Service]
-User=nicop
-ExecStart=/home/nicop/curfs-siri/venv/bin/python -u /home/nicop/curfs-siri/curfs-casa.py
+User=UTENTE
+ExecStart=/home/UTENTE/curfs-siri/venv/bin/python -u /home/UTENTE/curfs-siri/curfs-casa.py
 Environment=CURFS_MEDIA_ROOT=/mnt/nextcloud_data/SC
 Environment=CURFS_CASA_IP=IP_DEL_SERVER
 Restart=always

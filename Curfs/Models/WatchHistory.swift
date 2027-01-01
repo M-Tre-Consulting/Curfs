@@ -10,7 +10,7 @@
 //  Prima si cercava "l'ultimo lasciato a metà": con un episodio vecchio mai
 //  finito (es. chiuso durante i titoli di coda) e quelli dopo già visti su
 //  un altro dispositivo, l'iPhone riproponeva quello vecchio (segnalato sul
-//  profilo di Susi: TV a S7E2, iPhone fermo alla stagione 6).
+//  un profilo vero: TV a S7E2, iPhone fermo alla stagione 6).
 //
 
 import Foundation
