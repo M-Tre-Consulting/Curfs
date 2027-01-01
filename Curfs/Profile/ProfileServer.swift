@@ -122,6 +122,15 @@ struct ProfileServer: Sendable {
         try await put(encoder.encode(file), to: folder(id).appending(path: "library.json"), type: "application/json")
     }
 
+    // MARK: - Avvio sulla TV (Siri)
+
+    /// Lascia detto alla TV cosa far partire (vedi Siri/TVPlayback.swift).
+    func requestTVPlayback(title: String, profileID: String?) async throws {
+        struct PlayRequest: Encodable { let id: String; let title: String; let profile: String? }
+        let data = try JSONEncoder().encode(PlayRequest(id: UUID().uuidString, title: title, profile: profileID))
+        try await put(data, to: baseURL.appending(path: ".curfs").appending(path: "play.json"), type: "application/json")
+    }
+
     // MARK: - File spariti
 
     /// Quali di questi file (percorsi sul server, non codificati) non ci sono

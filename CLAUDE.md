@@ -459,6 +459,23 @@ non può salvare video sulla TV). Decisioni:
   `persistProgress` su iPhone/Mac): in pausa si riscriveva la stessa posizione con l'ora di adesso e si cancellava quello
   guardato altrove. `keepFresh` in app.js rilegge profilo (45 s) e catalogo (5 min) senza riavviare; `play` fa un `pull` prima
   di aprire il player. Errori di rete su una sottocartella o su un `profile.json` non valgono come "sparito".
+- **Siri → TV** (2027-01-01, "avvia <titolo> [con <profilo>] su Curfs", anche da HomePod): `Curfs/Siri/TVPlayback.swift`
+  (App Intent + frasi, `AppShortcuts.xcstrings`) scrive `.curfs/play.json` `{id, title, profile?}`; il servizio
+  `tv/server/curfs-siri.py` accende la TV e apre Curfs; `tv/app/js/remote.js` legge la richiesta (subito e ogni 2 s, età
+  dagli header del server, una volta sola) e `playRequested` in app.js cambia profilo e riprende. Le frasi accettano un
+  solo parametro: titolo e profilo sono un'unica entità, quindi il profilo va PRIMA di "su Curfs". I titoli sono quelli del
+  server, riletti quando l'app torna attiva (`TVTitleStore.refresh`): uno nuovo Siri lo conosce dopo aver aperto l'app.
+  - **Senza iPhone** (2027-01-01, voluto dall'utente): `tv/server/curfs-casa.py` è un ponte HomeKit sul server (HAP-python,
+    porta 51888 solo LAN): "Ehi Siri, accendi True Detective con Bru" dall'HomePod. Scrive lo stesso `play.json`.
+    **Un accessorio solo ("Curfs") con un interruttore per titolo e per titolo + profilo**, non uno per titolo: Casa faceva
+    confermare 24 accessori e i nuovi finivano in un'altra stanza; così sta tutto nella stanza dell'accessorio. Numeri
+    stabili in `casa-ids.json` (iid = numero × 10; oltre 90 numeri si apre un secondo accessorio), cartella riletta ogni
+    30 s, al primo collegamento si presenta vuoto, più interruttori insieme ("accendi tutto") si ignorano. Le stanze non
+    si possono assegnare da fuori: l'entitlement HomeKit non c'è con l'account gratuito.
+  - VIDAA: MQTT su 36669 (libreria vidaa-control, abbinamento una volta col codice: `curfs-siri.py --pair`, token in
+    `token.json` rinnovato ogni giorno). Da spenta è in `fake_sleep_0`: il Wake-on-LAN non la sveglia, KEY_POWER sì
+    (interruttore: solo se dice di dormire). Curfs è `appId: curfstv` nell'`applist`. Da spenta al video ~10 s;
+    la partenza senza tasto premuto funziona.
 - `tv/server/faststart.sh`: sposta il `moov` all'inizio (ffmpeg `-c copy`); senza, sulla TV ~7 s
   per partire. Sul Pi gira anche di notte da cron.
 

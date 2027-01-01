@@ -97,6 +97,10 @@ struct RootTabView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { ProfileSync.shared.sync() }
         }
+        // Titoli nuovi sul server: Siri li deve conoscere ("avvia … su Curfs").
+        .task(id: scenePhase) {
+            if scenePhase == .active { await TVTitleStore.refresh() }
+        }
         .task(id: scenePhase) {
             if scenePhase == .active { await ProfileSync.shared.keepSyncing() }
         }

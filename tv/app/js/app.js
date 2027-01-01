@@ -8,6 +8,7 @@ import { listProfiles, avatarURL, normalized } from './profiles.js';
 import { t, plural, lang } from './i18n.js';
 import { focus, focusFirst, focused, move, setScope } from './focus.js';
 import { openPlayer } from './player.js';
+import { watchRemotePlay } from './remote.js';
 
 const KEY = {
   LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 8, ESC: 27, BACK_WEBOS: 461, BACK_TIZEN: 10009,
@@ -449,16 +450,19 @@ function dialog(text, detail, buttons) {
 
 // ---------- scheda serie
 
+/** L'episodio da cui riprendere una serie: l'ultimo toccato, o il successivo se era finito. */
+function resumeOf(episodes) {
+  const last = store.lastPlayed(episodes.map((e) => e.id));
+  if (!last) return { ep: episodes[0], label: t('Guarda {c}', { c: code(episodes[0].season, episodes[0].number) }) };
+  const i = episodes.findIndex((e) => e.id === last.id);
+  if (last.done && episodes[i + 1]) return { ep: episodes[i + 1], label: t('Guarda {c}', { c: code(episodes[i + 1].season, episodes[i + 1].number) }) };
+  return { ep: episodes[i], label: t(last.done ? 'Rivedi {c}' : 'Riprendi {c}', { c: code(episodes[i].season, episodes[i].number) }) };
+}
+
 function openSeries(title) {
   const screen = { title, season: null, lastKey: null };
   let episodes = allEpisodes(title);
-  const resumeTarget = () => {
-    const last = store.lastPlayed(episodes.map((e) => e.id));
-    if (!last) return { ep: episodes[0], label: t('Guarda {c}', { c: code(episodes[0].season, episodes[0].number) }) };
-    const i = episodes.findIndex((e) => e.id === last.id);
-    if (last.done && episodes[i + 1]) return { ep: episodes[i + 1], label: t('Guarda {c}', { c: code(episodes[i + 1].season, episodes[i + 1].number) }) };
-    return { ep: episodes[i], label: t(last.done ? 'Rivedi {c}' : 'Riprendi {c}', { c: code(episodes[i].season, episodes[i].number) }) };
-  };
+  const resumeTarget = () => resumeOf(episodes);
 
   // Stagioni in colonna a sinistra, episodi a destra: su/giù tra le stagioni
   // mostra subito i loro episodi (senza OK), destra entra negli episodi.
@@ -579,6 +583,30 @@ async function play(title, episode) {
     h, fmt, code, push, pop, isBack, state, audioCode, trackName,
     episodes: title.kind === 'series' ? allEpisodes(title) : [],
   });
+}
+
+// ---------- avvio a voce da iPhone/HomePod (remote.js)
+
+/** Chiude tutto, passa al profilo chiesto e fa partire il titolo da dove quel profilo era rimasto. */
+async function playRequested(request) {
+  const find = () => state.catalog?.titles.find((x) => normalized(x.name) === normalized(request.title));
+  if (!find()) await updateCatalog().catch(() => {}); // arrivato sul server da poco
+  const wanted = request.profile && request.profile !== store.activeProfile()?.id
+    ? (state.profiles || await listProfiles().catch(() => [])).find((p) => p.id === request.profile) : null;
+  const title = find();
+  if (!title || (request.profile && !wanted && request.profile !== store.activeProfile()?.id)) return;
+  while (stack.length) { // il player salva il minutaggio (del profilo di prima) chiudendosi
+    const top = stack[stack.length - 1];
+    if (top.close) top.close(); else stack.pop();
+  }
+  if (wanted) {
+    store.flush().catch(() => {});
+    store.setProfile(wanted);
+  }
+  if (!store.activeProfile()) { openProfilePicker(true); return; }
+  await Promise.race([store.pull().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+  renderTabs();
+  await play(title, title.kind === 'series' ? resumeOf(allEpisodes(title)).ep : null);
 }
 
 // ---------- lingue delle tracce audio
@@ -707,7 +735,7 @@ store.indexCatalog(state.catalog);
 if (!store.libraryIds().length) state.tab = 'search';
 if (store.activeProfile()) renderTabs();
 else openProfilePicker(true);
-refreshCatalog();
+refreshCatalog().finally(() => watchRemotePlay(playRequested));
 loadExtensions();
 
 // Tornando sull'app (o riaccendendo la TV) il minutaggio può essere cambiato

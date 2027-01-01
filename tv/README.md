@@ -76,6 +76,20 @@ iPhone e Mac mandano al server l'analisi degli episodi scaricati (`.curfs/intro-
 se il file ha la stessa dimensione di quello sul server): il server la usa al posto della sua e la
 TV la vede entro 10 minuti. Sul dispositivo l'analisi locale vince sempre.
 
+## "Ehi Siri, avvia … su Curfs" (facoltativo)
+
+Da iPhone o HomePod: la TV si accende, si apre Curfs e parte il titolo da dove il profilo era rimasto
+("avvia Dune con Anna su Curfs"; senza nome vale il profilo attivo sull'iPhone). L'app lascia la
+richiesta in `.curfs/play.json`, `server/curfs-siri.py` comanda la TV, `app/js/remote.js` la esegue.
+
+- Serve [vidaa-control](https://github.com/tombabolewski/vidaa-control) (`pip install "vidaa-control"` in un
+  venv accanto allo script) e il servizio `server/curfs-siri.service` con indirizzo e MAC della TV.
+- Abbinamento, una volta sola e con la TV accesa: `curfs-siri.py --pair` e il codice sullo schermo.
+
+**Senza iPhone, dall'HomePod**: `server/curfs-casa.py` (`pip install HAP-python`, servizio
+`server/curfs-casa.service`) aggiunge all'app Casa un accessorio con un interruttore per ogni titolo, anche
+"con" ogni profilo: "Ehi Siri, accendi Dune con Anna". Il codice per aggiungerlo a Casa è nel log del servizio.
+
 ## Curfs AI nel player (facoltativo)
 
 In pausa, accanto al titolo, una riga scritta da Gemini su quel momento preciso (con emoji e un

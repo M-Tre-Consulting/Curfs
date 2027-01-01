@@ -796,7 +796,7 @@ export function openPlayer(title, episode, ui) {
   }
 
   // Già a schermo: non si rimonta (staccare il <video> dalla pagina lo mette in pausa).
-  push({ player: true, render: () => { if (!root.isConnected) app().replaceChildren(root); }, onKey });
+  push({ player: true, close, render: () => { if (!root.isConnected) app().replaceChildren(root); }, onKey });
   load(episode);
 
   function app() { return document.getElementById('app'); }

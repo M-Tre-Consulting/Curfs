@@ -1,0 +1,19 @@
+# Siri → TV (tv/server/curfs-siri.py). Copiare in /etc/systemd/system/ adattando utente,
+# percorsi e indirizzi della TV.
+[Unit]
+Description=Curfs Siri (accende la TV e apre Curfs)
+After=network-online.target mnt-nextcloud_data.mount
+Wants=network-online.target
+
+[Service]
+User=nicop
+ExecStart=/home/nicop/curfs-siri/venv/bin/python -u /home/nicop/curfs-siri/curfs-siri.py
+Environment=CURFS_MEDIA_ROOT=/mnt/nextcloud_data/SC
+Environment=CURFS_TV_HOST=IP_DELLA_TV
+Environment=CURFS_TV_MAC=MAC_DELLA_TV
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
