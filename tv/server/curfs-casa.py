@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Curfs nell'app Casa di Apple: un interruttore per ogni titolo del server.
 
-"Ehi Siri, accendi True Detective con Bru" da un HomePod: nessun iPhone di mezzo. Ogni
+"Ehi Siri, accendi Dune con Anna" da un HomePod: nessun iPhone di mezzo. Ogni
 titolo c'è da solo (profilo già scelto sulla TV) e "con" ogni profilo. L'interruttore scrive
 `.curfs/play.json` e torna spento; TV e avvio li fa curfs-siri.py, come per l'app iPhone.
 

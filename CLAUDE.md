@@ -466,7 +466,7 @@ non può salvare video sulla TV). Decisioni:
   solo parametro: titolo e profilo sono un'unica entità, quindi il profilo va PRIMA di "su Curfs". I titoli sono quelli del
   server, riletti quando l'app torna attiva (`TVTitleStore.refresh`): uno nuovo Siri lo conosce dopo aver aperto l'app.
   - **Senza iPhone** (2027-01-01, voluto dall'utente): `tv/server/curfs-casa.py` è un ponte HomeKit sul server (HAP-python,
-    porta 51888 solo LAN): "Ehi Siri, accendi True Detective con Bru" dall'HomePod. Scrive lo stesso `play.json`.
+    porta 51888 solo LAN): "Ehi Siri, accendi Dune con Anna" dall'HomePod. Scrive lo stesso `play.json`.
     **Un accessorio solo ("Curfs") con un interruttore per titolo e per titolo + profilo**, non uno per titolo: Casa faceva
     confermare 24 accessori e i nuovi finivano in un'altra stanza; così sta tutto nella stanza dell'accessorio. Numeri
     stabili in `casa-ids.json` (iid = numero × 10; oltre 90 numeri si apre un secondo accessorio), cartella riletta ogni
